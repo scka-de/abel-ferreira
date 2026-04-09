@@ -1,0 +1,108 @@
+export const COMMANDS = ["init", "scan", "decide", "approve", "build"] as const;
+
+export type CommandName = (typeof COMMANDS)[number];
+
+export interface CommandContext {
+  cwd: string;
+  args: string[];
+}
+
+export interface CommandResult {
+  ok: boolean;
+  summary: string;
+  nextStep?: string;
+}
+
+export interface CommandDefinition {
+  name: CommandName;
+  description: string;
+  run(context: CommandContext): Promise<CommandResult>;
+}
+
+export interface DecisionRepoConfig {
+  version: 1;
+  scan: {
+    roots: string[];
+  };
+  paths: {
+    observedCurrent: string;
+    derivedCurrent: string;
+    approvedCurrent: string;
+    snapshotsDir: string;
+    siteDir: string;
+  };
+}
+
+export interface ObservedRepo {
+  id: string;
+  name: string;
+  root: string;
+  lastCommitAt: string | null;
+  branchCount: number;
+  hasReadme: boolean;
+  hasClaude: boolean;
+  todoCount: number;
+  fixmeCount: number;
+}
+
+export interface ObservedStateSnapshot {
+  version: 1;
+  generatedAt: string;
+  repoCount: number;
+  repos: ObservedRepo[];
+}
+
+export interface ProposalEvidenceItem {
+  type: string;
+  source: string;
+  value: string;
+  confidence: number;
+}
+
+export interface ProposalEvidence {
+  summary: string;
+  items: ProposalEvidenceItem[];
+}
+
+export type ProposalState =
+  | "suggested"
+  | "accepted"
+  | "dismissed"
+  | "postponed"
+  | "outdated"
+  | "refined";
+
+export interface Recommendation {
+  repoId: string;
+  repoName: string;
+  score: number;
+  momentum: "active" | "warming" | "cold";
+  summary: string;
+  evidence: ProposalEvidence;
+  proposalId: string;
+  proposalTitle: string;
+}
+
+export interface DerivedStateSnapshot {
+  version: 1;
+  generatedAt: string;
+  recommendationCount: number;
+  recommendations: Recommendation[];
+}
+
+export interface ApprovedProposalRecord {
+  proposalId: string;
+  repoId: string;
+  repoName: string;
+  title: string;
+  state: ProposalState;
+  decidedAt: string;
+  rationale: string;
+}
+
+export interface ApprovedStateSnapshot {
+  version: 1;
+  generatedAt: string;
+  proposalCount: number;
+  proposals: ApprovedProposalRecord[];
+}
