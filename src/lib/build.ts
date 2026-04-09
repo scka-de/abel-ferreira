@@ -14,6 +14,13 @@ interface DashboardData {
   approved: ApprovedStateSnapshot;
 }
 
+function getEvidenceValue(
+  recommendation: DerivedStateSnapshot["recommendations"][number],
+  type: string
+): string | null {
+  return recommendation.evidence.items.find((item) => item.type === type)?.value ?? null;
+}
+
 async function readJsonFile<T>(path: string): Promise<T> {
   const raw = await readFile(path, "utf8");
   return JSON.parse(raw) as T;
@@ -53,12 +60,21 @@ function renderRecommendationCards(data: DashboardData): string {
       const decision = data.approved.proposals.find(
         (proposal) => proposal.proposalId === recommendation.proposalId
       );
+      const staleness = getEvidenceValue(recommendation, "staleness");
+      const branchDrift = getEvidenceValue(recommendation, "branch_drift");
+      const projectType = getEvidenceValue(recommendation, "project_type");
 
       return `
         <article class="card">
           <div class="card-head">
             <h3>${escapeHtml(recommendation.repoName)}</h3>
             <span class="score">Score ${recommendation.score}</span>
+          </div>
+          <div class="badges">
+            <span class="badge badge-momentum">${escapeHtml(recommendation.momentum)}</span>
+            ${staleness ? `<span class="badge">${escapeHtml(staleness)}</span>` : ""}
+            ${branchDrift ? `<span class="badge">${escapeHtml(branchDrift)} drift</span>` : ""}
+            ${projectType ? `<span class="badge">${escapeHtml(projectType)}</span>` : ""}
           </div>
           <p class="momentum"><strong>Momentum:</strong> ${escapeHtml(recommendation.momentum)}</p>
           <p class="summary">${escapeHtml(recommendation.summary)}</p>
@@ -99,19 +115,25 @@ function renderApprovedRows(data: DashboardData): string {
 
 function renderRepoRows(data: DashboardData): string {
   if (data.observed.repos.length === 0) {
-    return '<tr><td colspan="6">No repos scanned yet.</td></tr>';
+    return '<tr><td colspan="10">No repos scanned yet.</td></tr>';
   }
 
   return data.observed.repos
     .map((repo) => {
       const recommendation = data.derived.recommendations.find((entry) => entry.repoId === repo.id);
+      const staleness = recommendation ? getEvidenceValue(recommendation, "staleness") : null;
+      const branchDrift = recommendation ? getEvidenceValue(recommendation, "branch_drift") : null;
 
       return `
         <tr>
           <td>${escapeHtml(repo.name)}</td>
           <td>${recommendation ? recommendation.score : "—"}</td>
           <td>${repo.lastCommitAt ? escapeHtml(repo.lastCommitAt) : "—"}</td>
+          <td>${escapeHtml(staleness ?? "unknown")}</td>
           <td>${repo.branchCount}</td>
+          <td>${escapeHtml(branchDrift ?? "none")}</td>
+          <td>${repo.isDirty ? "dirty" : "clean"}</td>
+          <td>${escapeHtml(repo.projectType)}</td>
           <td>${repo.todoCount}</td>
           <td>${repo.fixmeCount}</td>
         </tr>
@@ -194,6 +216,28 @@ export function renderDashboardHtml(data: DashboardData): string {
         margin: 12px 0 0;
         padding-left: 18px;
       }
+      .badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 10px 0 12px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: rgba(136, 192, 255, 0.08);
+        color: var(--muted);
+        font-size: 12px;
+        text-transform: lowercase;
+      }
+      .badge-momentum {
+        color: var(--success);
+        border-color: rgba(139, 211, 168, 0.35);
+        background: rgba(139, 211, 168, 0.08);
+      }
       .panel { margin-top: 20px; overflow-x: auto; }
       table {
         width: 100%;
@@ -263,7 +307,11 @@ export function renderDashboardHtml(data: DashboardData): string {
               <th>Repo</th>
               <th>Score</th>
               <th>Last commit</th>
+              <th>Staleness</th>
               <th>Branches</th>
+              <th>Drift</th>
+              <th>Working tree</th>
+              <th>Type</th>
               <th>TODO</th>
               <th>FIXME</th>
             </tr>

@@ -10,6 +10,7 @@ import type {
 } from "../contracts/types.ts";
 
 const execFileAsync = promisify(execFile);
+const SIGNAL_FILES = ["README.md", "CLAUDE.md", "TODO.md"] as const;
 
 async function pathExists(path: string): Promise<boolean> {
   try {
@@ -62,16 +63,32 @@ async function runGit(repoRoot: string, ...args: string[]): Promise<string | nul
   }
 }
 
-async function countMarkers(repoRoot: string, fileName: string, marker: string): Promise<number> {
-  const filePath = join(repoRoot, fileName);
+async function countMarkers(
+  repoRoot: string,
+  fileNames: readonly string[],
+  marker: string
+): Promise<number> {
+  let count = 0;
+  const expression = new RegExp(
+    `^\\s*(?:[-*]\\s+|\\d+\\.\\s+|\\[[ xX]\\]\\s+)?${marker}\\b(?:\\s*[:\\-].*)?$`,
+    "i"
+  );
 
-  if (!(await pathExists(filePath))) {
-    return 0;
+  for (const fileName of fileNames) {
+    const filePath = join(repoRoot, fileName);
+
+    if (!(await pathExists(filePath))) {
+      continue;
+    }
+
+    const content = await readFile(filePath, "utf8");
+    count += content
+      .split(/\r?\n/)
+      .filter((line) => expression.test(line))
+      .length;
   }
 
-  const content = await readFile(filePath, "utf8");
-  const matches = content.match(new RegExp(marker, "g"));
-  return matches?.length ?? 0;
+  return count;
 }
 
 function createRepoId(root: string): string {
@@ -95,26 +112,60 @@ function createRepoKey(
   return `local:${relative(scanRoot, repoRoot)}`;
 }
 
+async function detectProjectType(
+  repoRoot: string
+): Promise<ObservedRepo["projectType"]> {
+  if (await pathExists(join(repoRoot, "package.json"))) {
+    return "node";
+  }
+
+  if (
+    (await pathExists(join(repoRoot, "pyproject.toml"))) ||
+    (await pathExists(join(repoRoot, "requirements.txt")))
+  ) {
+    return "python";
+  }
+
+  if (await pathExists(join(repoRoot, "Cargo.toml"))) {
+    return "rust";
+  }
+
+  if (await pathExists(join(repoRoot, "go.mod"))) {
+    return "go";
+  }
+
+  return "unknown";
+}
+
+async function isWorkingTreeDirty(repoRoot: string): Promise<boolean> {
+  const status = await runGit(repoRoot, "status", "--porcelain");
+  return Boolean(status);
+}
+
 async function inspectRepo(scanRoot: string, repoRoot: string): Promise<ObservedRepo> {
   const [
     lastCommitAt,
     branchesOutput,
     remoteUrl,
     rootCommit,
+    isDirty,
     hasReadme,
     hasClaude,
-    readmeTodos,
-    readmeFixmes
+    projectType,
+    trackedTodos,
+    trackedFixmes
   ] =
     await Promise.all([
       runGit(repoRoot, "log", "-1", "--format=%cI"),
       runGit(repoRoot, "branch", "--format=%(refname:short)"),
       runGit(repoRoot, "remote", "get-url", "origin"),
       runGit(repoRoot, "rev-list", "--max-parents=0", "HEAD"),
+      isWorkingTreeDirty(repoRoot),
       pathExists(join(repoRoot, "README.md")),
       pathExists(join(repoRoot, "CLAUDE.md")),
-      countMarkers(repoRoot, "README.md", "TODO"),
-      countMarkers(repoRoot, "README.md", "FIXME")
+      detectProjectType(repoRoot),
+      countMarkers(repoRoot, SIGNAL_FILES, "TODO"),
+      countMarkers(repoRoot, SIGNAL_FILES, "FIXME")
     ]);
 
   const sanitizedRoot = relative(scanRoot, repoRoot) || ".";
@@ -125,10 +176,12 @@ async function inspectRepo(scanRoot: string, repoRoot: string): Promise<Observed
     root: sanitizedRoot,
     lastCommitAt,
     branchCount: branchesOutput ? branchesOutput.split("\n").filter(Boolean).length : 0,
+    isDirty,
     hasReadme,
     hasClaude,
-    todoCount: readmeTodos,
-    fixmeCount: readmeFixmes
+    projectType,
+    todoCount: trackedTodos,
+    fixmeCount: trackedFixmes
   };
 }
 

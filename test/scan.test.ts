@@ -30,6 +30,10 @@ async function createGitRepo(root: string, name: string, readmeContent: string):
   return repoDir;
 }
 
+async function writeRepoFile(repoDir: string, relativePath: string, content: string): Promise<void> {
+  await writeFile(join(repoDir, relativePath), content, "utf8");
+}
+
 async function createDecisionRepoConfig(decisionRepoDir: string, roots: string[]): Promise<void> {
   await writeFile(
     join(decisionRepoDir, "machiavelli.config.json"),
@@ -172,5 +176,71 @@ describe("scan command", () => {
     const secondId = secondObserved.repos[0].id;
 
     expect(secondId).toBe(firstId);
+  });
+
+  test("captures dirty state, project type, and task markers across tracked files", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    const repoDir = await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+
+    await writeRepoFile(repoDir, "package.json", '{ "name": "alpha" }\n');
+    await writeRepoFile(repoDir, "CLAUDE.md", "TODO: tighten the release loop\n");
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+    await scanCommand.run({
+      cwd: decisionRepoDir,
+      args: []
+    });
+
+    const observedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+    const repo = observedCurrent.repos[0];
+
+    expect(repo.projectType).toBe("node");
+    expect(repo.isDirty).toBe(true);
+    expect(repo.todoCount).toBe(1);
+  });
+
+  test("does not count prose mentions of TODO and FIXME as structured task markers", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    const repoDir = await createGitRepo(
+      sourcesDir,
+      "alpha",
+      "# Alpha\n\nThis guide explains when TODO and FIXME labels are useful in examples.\n"
+    );
+
+    await writeRepoFile(
+      repoDir,
+      "CLAUDE.md",
+      "Use TODO markers carefully and do not treat every FIXME mention as work.\n"
+    );
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+    await scanCommand.run({
+      cwd: decisionRepoDir,
+      args: []
+    });
+
+    const observedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+    const repo = observedCurrent.repos[0];
+
+    expect(repo.todoCount).toBe(0);
+    expect(repo.fixmeCount).toBe(0);
   });
 });
