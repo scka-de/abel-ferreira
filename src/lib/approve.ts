@@ -1,5 +1,4 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
 import type {
   ApprovedProposalRecord,
@@ -55,10 +54,6 @@ export function normalizeApprovedState(
     proposalCount: parsed.proposals.length,
     proposals: parsed.proposals as ApprovedProposalRecord[]
   };
-}
-
-export function createProposalId(repoId: string, title: string): string {
-  return createHash("sha1").update(`${repoId}:${title}`).digest("hex").slice(0, 12);
 }
 
 export function applyProposalDecision(

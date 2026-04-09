@@ -33,6 +33,10 @@ async function createGitRepo(root: string, name: string, readmeContent: string):
   return repoDir;
 }
 
+async function createBranch(repoDir: string, branchName: string): Promise<void> {
+  await execFileAsync("git", ["-C", repoDir, "branch", branchName]);
+}
+
 describe("build command", () => {
   test("generates a static dashboard from current state", async () => {
     const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
@@ -43,7 +47,11 @@ describe("build command", () => {
 
     await mkdir(sourcesDir, { recursive: true });
     await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
-    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
+    const alpha = await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
+    await writeFile(join(alpha, "package.json"), '{ "name": "alpha" }\n', "utf8");
+    await createBranch(alpha, "experiment-a");
+    await createBranch(alpha, "experiment-b");
+    await createBranch(alpha, "experiment-c");
 
     await writeFile(
       join(decisionRepoDir, "machiavelli.config.json"),
@@ -91,6 +99,9 @@ describe("build command", () => {
     expect(html).toContain("alpha");
     expect(html).toContain("accepted");
     expect(html).toContain("Observed portfolio state");
+    expect(html).toContain("high drift");
+    expect(html).toContain("project_type");
+    expect(html).toContain("Working tree");
   });
 
   test("build works before any approval is recorded", async () => {
@@ -139,5 +150,43 @@ describe("build command", () => {
     const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
     expect(html).toContain("suggested");
     expect(html).toContain("No approved decisions recorded yet.");
+  });
+
+  test("renders the empty portfolio table correctly when no repos are configured", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: {
+            roots: []
+          },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+    await buildCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
+    expect(html).toContain('colspan="10"');
+    expect(html).toContain("No repos scanned yet.");
   });
 });

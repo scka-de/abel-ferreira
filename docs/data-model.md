@@ -32,11 +32,11 @@ Examples:
 
 - repo name
 - last commit date
-- commit frequency
+- dirty working tree status
 - branch count
-- CLAUDE.md metadata
-- README summary
-- TODO/FIXME counts
+- project type inferred from common manifests
+- CLAUDE.md presence
+- TODO/FIXME counts across tracked guidance files
 - CI status when available
 
 Observed state must not contain:
@@ -44,6 +44,8 @@ Observed state must not contain:
 - ranked priorities
 - task suggestions
 - user intent
+- raw absolute filesystem paths
+- copied private repo content
 
 ## Layer 2: Derived Recommendations
 
@@ -171,4 +173,3 @@ That means:
 - stable identifiers where possible
 - explicit timestamps
 - minimal hidden behavior
-

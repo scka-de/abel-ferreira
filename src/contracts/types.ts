@@ -39,8 +39,10 @@ export interface ObservedRepo {
   root: string;
   lastCommitAt: string | null;
   branchCount: number;
+  isDirty: boolean;
   hasReadme: boolean;
   hasClaude: boolean;
+  projectType: "node" | "python" | "rust" | "go" | "unknown";
   todoCount: number;
   fixmeCount: number;
 }
