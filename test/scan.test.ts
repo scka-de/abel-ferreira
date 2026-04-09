@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { initCommand } from "../src/commands/init.ts";
+import { scanCommand } from "../src/commands/scan.ts";
+
+const execFileAsync = promisify(execFile);
+const cleanupDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    cleanupDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))
+  );
+});
+
+async function createGitRepo(root: string, name: string, readmeContent: string): Promise<string> {
+  const repoDir = join(root, name);
+
+  await mkdir(repoDir, { recursive: true });
+  await execFileAsync("git", ["init", repoDir]);
+  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "Machiavelli Test"]);
+  await execFileAsync("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
+  await writeFile(join(repoDir, "README.md"), readmeContent, "utf8");
+  await execFileAsync("git", ["-C", repoDir, "add", "README.md"]);
+  await execFileAsync("git", ["-C", repoDir, "commit", "-m", "Initial commit"]);
+
+  return repoDir;
+}
+
+async function createDecisionRepoConfig(decisionRepoDir: string, roots: string[]): Promise<void> {
+  await writeFile(
+    join(decisionRepoDir, "machiavelli.config.json"),
+    JSON.stringify(
+      {
+        version: 1,
+        scan: {
+          roots
+        },
+        paths: {
+          observedCurrent: "state/observed/current.json",
+          derivedCurrent: "state/derived/current.json",
+          approvedCurrent: "state/approved/current.json",
+          snapshotsDir: "snapshots",
+          siteDir: "site"
+        }
+      },
+      null,
+      2
+    ) + "\n",
+    "utf8"
+  );
+}
+
+describe("scan command", () => {
+  test("collects observed state from configured repo roots", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\nFIXME: polish\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n\nTODO: revisit\n");
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+
+    const result = await scanCommand.run({
+      cwd: decisionRepoDir,
+      args: []
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.summary).toContain("Scanned 2 repos");
+
+    const observedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+
+    expect(observedCurrent.repoCount).toBe(2);
+    expect(observedCurrent.repos.map((repo: { name: string }) => repo.name)).toEqual([
+      "alpha",
+      "beta"
+    ]);
+    expect(observedCurrent.repos[0].todoCount).toBe(1);
+    expect(observedCurrent.repos[0].root).toBe("alpha");
+  });
+
+  test("accepts an explicit decision repo path", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+
+    const result = await scanCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo"]
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.summary).toContain("Scanned 1 repos");
+  });
+
+  test("does not persist absolute local paths in observed state", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+
+    await scanCommand.run({
+      cwd: decisionRepoDir,
+      args: []
+    });
+
+    const observedCurrent = await readFile(
+      join(decisionRepoDir, "state/observed/current.json"),
+      "utf8"
+    );
+
+    expect(observedCurrent).not.toContain(baseDir);
+    expect(observedCurrent).not.toContain("/Users/");
+  });
+
+  test("keeps repo id stable when the same git history is moved to another directory", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+    const movedSourcesDir = join(baseDir, "moved-sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await mkdir(movedSourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+
+    const originalRepo = await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const firstObserved = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+    const firstId = firstObserved.repos[0].id;
+
+    const movedRepo = join(movedSourcesDir, "alpha");
+    await execFileAsync("cp", ["-R", originalRepo, movedRepo]);
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../moved-sources"]);
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const secondObserved = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+    const secondId = secondObserved.repos[0].id;
+
+    expect(secondId).toBe(firstId);
+  });
+});

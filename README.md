@@ -58,6 +58,14 @@ The core product direction is locked in, but implementation is still ahead:
 - Immutable snapshots plus current pointers
 - Hard boundary between core functionality and optional integrations
 
+The initial project scaffold is now in place:
+
+- Bun + TypeScript workspace
+- CLI entrypoint
+- core command registry
+- baseline contracts for commands and proposal evidence
+- smoke tests for the command surface
+
 ## Documentation
 
 - Product spec: [`SPEC.md`](./SPEC.md)
@@ -83,6 +91,12 @@ npx machiavelli scan
 npx machiavelli decide
 npx machiavelli approve
 npx machiavelli build
+```
+
+Current local dev command:
+
+```bash
+bun run src/cli.ts --help
 ```
 
 ## Planned Integrations
