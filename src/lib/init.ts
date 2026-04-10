@@ -1,6 +1,10 @@
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import type { DecisionRepoConfig } from "../contracts/types.ts";
+
+const execFileAsync = promisify(execFile);
 
 const REPO_DIRS = [
   "state/observed",
@@ -41,13 +45,36 @@ function createConfig(): DecisionRepoConfig {
   };
 }
 
-export async function createDecisionRepo(targetDir: string): Promise<string> {
+async function hasGitRepo(dir: string): Promise<boolean> {
+  try {
+    await stat(join(dir, ".git"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Warning message set when the initial commit is skipped due to an error. */
+let _initCommitWarning: string | undefined;
+
+export function getInitCommitWarning(): string | undefined {
+  return _initCommitWarning;
+}
+
+export async function createDecisionRepo(
+  targetDir: string,
+  options: { roots?: string[] } = {}
+): Promise<string> {
   const resolvedDir = resolve(targetDir);
 
   await mkdir(resolvedDir, { recursive: true });
 
+  const alreadyHasGit = await hasGitRepo(resolvedDir);
   const entries = await readdir(resolvedDir);
-  if (entries.length > 0) {
+
+  // Allow pre-existing git repos (only .git dir present counts as empty scaffold)
+  const nonGitEntries = entries.filter((e) => e !== ".git");
+  if (nonGitEntries.length > 0) {
     throw new Error("Target directory must be empty or not exist yet.");
   }
 
@@ -59,9 +86,14 @@ export async function createDecisionRepo(targetDir: string): Promise<string> {
     await writeFile(join(resolvedDir, file), createEmptyStateFileContents(), "utf8");
   }
 
+  const config = createConfig();
+  if (options.roots && options.roots.length > 0) {
+    config.scan.roots = options.roots;
+  }
+
   await writeFile(
     join(resolvedDir, "abel-ferreira.config.json"),
-    JSON.stringify(createConfig(), null, 2) + "\n",
+    JSON.stringify(config, null, 2) + "\n",
     "utf8"
   );
 
@@ -75,12 +107,33 @@ export async function createDecisionRepo(targetDir: string): Promise<string> {
       "Core loop:",
       "",
       "```text",
-      "init -> scan -> decide -> approve -> build",
+      "init -> scan -> decide -> task -> publish",
       "```",
       ""
     ].join("\n"),
     "utf8"
   );
+
+  // Git init and initial commit
+  if (!alreadyHasGit) {
+    await execFileAsync("git", ["init", resolvedDir]);
+  }
+  await execFileAsync("git", ["-C", resolvedDir, "add", "."]);
+  _initCommitWarning = undefined;
+  try {
+    await execFileAsync("git", [
+      "-C", resolvedDir,
+      "-c", "commit.gpgsign=false",
+      "-c", "user.email=abel-ferreira@users.noreply.github.com",
+      "-c", "user.name=abel-ferreira",
+      "commit",
+      "-m", "chore: init decision repo"
+    ]);
+  } catch (commitError) {
+    // Scaffold already created — commit failure is non-fatal.
+    const msg = commitError instanceof Error ? commitError.message : String(commitError);
+    _initCommitWarning = `Initial commit failed: ${msg}. You can commit manually with: git -C ${resolvedDir} commit -m "chore: init decision repo"`;
+  }
 
   return resolvedDir;
 }
