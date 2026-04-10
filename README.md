@@ -13,11 +13,11 @@ abel-ferreira is an open-source CLI for builders who manage many repositories at
 
 **`abel-ferreira decide` — ranked recommendations in the terminal**
 
-![CLI output showing ranked recommendations](docs/assets/cli-decide.png)
+![CLI output showing ranked recommendations](https://raw.githubusercontent.com/scka-de/abel-ferreira/main/docs/assets/cli-decide.png)
 
 **Dashboard published to GitHub Pages**
 
-![Dashboard showing portfolio state and recommendations](docs/assets/dashboard.png)
+![Dashboard showing portfolio state and recommendations](https://raw.githubusercontent.com/scka-de/abel-ferreira/main/docs/assets/dashboard.png)
 
 ---
 
