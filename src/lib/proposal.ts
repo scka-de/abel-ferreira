@@ -33,7 +33,7 @@ export function computeActiveSuppressions(
       const expiry = new Date(record.expiresAt).getTime();
       if (Number.isNaN(expiry)) {
         process.stderr.write(
-          `[machiavelli] Warning: proposal ${record.proposalId} has an invalid expiresAt value "${record.expiresAt}" — it will suppress indefinitely until corrected.\n`
+          `[abel-ferreira] Warning: proposal ${record.proposalId} has an invalid expiresAt value "${record.expiresAt}" — it will suppress indefinitely until corrected.\n`
         );
       } else if (expiry <= now.getTime()) {
         continue;
@@ -119,12 +119,12 @@ export function autoAgeProposals(
 export function normalizeProposalRecord(record: Partial<ApprovedProposalRecord>): ApprovedProposalRecord {
   if (!record.proposalId) {
     process.stderr.write(
-      `[machiavelli] Warning: approved state contains a record with missing proposalId — it will be ignored in suppression lookups.\n`
+      `[abel-ferreira] Warning: approved state contains a record with missing proposalId — it will be ignored in suppression lookups.\n`
     );
   }
   if (!record.repoId) {
     process.stderr.write(
-      `[machiavelli] Warning: approved state contains a record with missing repoId — it will be ignored in suppression lookups.\n`
+      `[abel-ferreira] Warning: approved state contains a record with missing repoId — it will be ignored in suppression lookups.\n`
     );
   }
   return {

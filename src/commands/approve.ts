@@ -26,7 +26,7 @@ export const approveCommand: CommandDefinition = {
         ok: false,
         summary: "Missing approval arguments.",
         nextStep:
-          "Usage: `machiavelli approve <decision-repo> <proposal-id> <accepted|completed|dismissed|postponed|outdated|refined>` — add `--expires <ISO date>` for postponed proposals"
+          "Usage: `abel-ferreira approve <decision-repo> <proposal-id> <accepted|completed|dismissed|postponed|outdated|refined>` — add `--expires <ISO date>` for postponed proposals"
       };
     }
 
@@ -77,7 +77,7 @@ export const approveCommand: CommandDefinition = {
       if (decision === "accepted" && config.hooks?.onApprove) {
         const recommendation = derived.recommendations.find((r) => r.proposalId === proposalId);
         if (!recommendation) {
-          hookNote = " Warning: hook skipped — proposal not found in derived state. Run `machiavelli decide` first.";
+          hookNote = " Warning: hook skipped — proposal not found in derived state. Run `abel-ferreira decide` first.";
         } else {
           const observed = await readObservedState(decisionRepoDir, config);
           const repo = observed.repos.find((r) => r.id === recommendation.repoId);

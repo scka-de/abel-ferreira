@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in contributing to Machiavelli.
+Thanks for your interest in contributing to abel-ferreira.
 
 This project is being built as an open-source tool for builders who manage many repositories and need a better way to decide where to focus. The quality bar is high. Good contributions make the product more trustworthy, easier to understand, and easier to maintain.
 

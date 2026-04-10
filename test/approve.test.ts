@@ -23,7 +23,7 @@ async function createGitRepo(root: string, name: string, readmeContent: string):
 
   await mkdir(repoDir, { recursive: true });
   await execFileAsync("git", ["init", repoDir]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "Machiavelli Test"]);
+  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "abel-ferreira test"]);
   await execFileAsync("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
   await writeFile(join(repoDir, "README.md"), readmeContent, "utf8");
   await execFileAsync("git", ["-C", repoDir, "add", "README.md"]);
@@ -34,7 +34,7 @@ async function createGitRepo(root: string, name: string, readmeContent: string):
 
 describe("approve command", () => {
   test("records a proposal decision in approved state", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -45,7 +45,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -92,7 +92,7 @@ describe("approve command", () => {
   });
 
   test("captures proposalClass in the approved record", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -103,7 +103,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -144,7 +144,7 @@ describe("approve command", () => {
   });
 
   test("records a completed proposal with completedAt timestamp", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -155,7 +155,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -199,7 +199,7 @@ describe("approve command", () => {
   });
 
   test("records a postponed proposal with expiresAt", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -211,7 +211,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -256,7 +256,7 @@ describe("approve command", () => {
   });
 
   test("rejects re-accepting a proposal that is already accepted", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -267,7 +267,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -310,7 +310,7 @@ describe("approve command", () => {
   });
 
   test("updates an existing proposal decision instead of duplicating it", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -321,7 +321,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -369,7 +369,7 @@ describe("approve command", () => {
   });
 
   test("onApprove hook runs when a proposal is accepted", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -381,13 +381,13 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
           scan: { roots: ["../sources"] },
           hooks: {
-            onApprove: `echo "hook:$MACH_REPO_NAME" > ${hookOutputFile}`
+            onApprove: `echo "hook:$ABEL_REPO_NAME" > ${hookOutputFile}`
           },
           paths: {
             observedCurrent: "state/observed/current.json",
@@ -423,7 +423,7 @@ describe("approve command", () => {
   });
 
   test("onApprove hook is skipped for non-accepted decisions", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -435,7 +435,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -476,7 +476,7 @@ describe("approve command", () => {
   });
 
   test("onApprove hook failure does not lose the approval record", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -487,7 +487,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -531,7 +531,7 @@ describe("approve command", () => {
   });
 
   test("rejects --expires for non-postponed decisions", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -542,7 +542,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -589,7 +589,7 @@ describe("approve command", () => {
   });
 
   test("warns in summary when hook is skipped because proposal is not in derived state", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -600,7 +600,7 @@ describe("approve command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,

@@ -18,7 +18,7 @@ export const scanCommand: CommandDefinition = {
       return {
         ok: true,
         summary: `Scanned ${snapshot.repoCount} repos and updated observed state.`,
-        nextStep: `Observed snapshot written to ${snapshotPath}. Run \`machiavelli decide\` next.`
+        nextStep: `Observed snapshot written to ${snapshotPath}. Run \`abel-ferreira decide\` next.`
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown scan error.";
@@ -26,7 +26,7 @@ export const scanCommand: CommandDefinition = {
       return {
         ok: false,
         summary: `Failed to scan observed state: ${message}`,
-        nextStep: `Run \`machiavelli init\` first or verify ${(relative(process.cwd(), requestedDir) || ".")}/machiavelli.config.json.`
+        nextStep: `Run \`abel-ferreira init\` first or verify ${(relative(process.cwd(), requestedDir) || ".")}/abel-ferreira.config.json.`
       };
     }
   }

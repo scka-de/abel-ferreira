@@ -2,7 +2,7 @@
 
 ## Model Philosophy
 
-Machiavelli separates three kinds of information:
+abel-ferreira separates three kinds of information:
 
 1. what the system observed
 2. what the system inferred
@@ -13,7 +13,7 @@ That separation is not cosmetic.
 It is the trust model of the product.
 
 In practice, there is also a small layer of user-authored decision context in
-`machiavelli.config.json`.
+`abel-ferreira.config.json`.
 
 That context is not observed state.
 It is an explicit input into the decision engine.

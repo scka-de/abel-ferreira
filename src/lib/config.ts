@@ -23,13 +23,13 @@ function normalizeConfig(parsed: Partial<DecisionRepoConfig>): DecisionRepoConfi
 }
 
 export async function readDecisionRepoConfig(cwd: string): Promise<DecisionRepoConfig> {
-  const raw = await readFile(join(cwd, "machiavelli.config.json"), "utf8");
+  const raw = await readFile(join(cwd, "abel-ferreira.config.json"), "utf8");
   return normalizeConfig(JSON.parse(raw) as Partial<DecisionRepoConfig>);
 }
 
 export async function hasDecisionRepoConfig(cwd: string): Promise<boolean> {
   try {
-    await stat(join(cwd, "machiavelli.config.json"));
+    await stat(join(cwd, "abel-ferreira.config.json"));
     return true;
   } catch {
     return false;

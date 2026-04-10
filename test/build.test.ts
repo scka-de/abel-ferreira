@@ -24,7 +24,7 @@ async function createGitRepo(root: string, name: string, readmeContent: string):
 
   await mkdir(repoDir, { recursive: true });
   await execFileAsync("git", ["init", repoDir]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "Machiavelli Test"]);
+  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "abel-ferreira test"]);
   await execFileAsync("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
   await writeFile(join(repoDir, "README.md"), readmeContent, "utf8");
   await execFileAsync("git", ["-C", repoDir, "add", "README.md"]);
@@ -44,7 +44,7 @@ async function commitAll(repoDir: string, message: string): Promise<void> {
 
 describe("build command", () => {
   test("generates a static dashboard from current state", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-build-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -60,7 +60,7 @@ describe("build command", () => {
     await createBranch(alpha, "experiment-c");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -121,7 +121,7 @@ describe("build command", () => {
   });
 
   test("build works before any approval is recorded", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-build-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -132,7 +132,7 @@ describe("build command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -173,14 +173,14 @@ describe("build command", () => {
   });
 
   test("renders the empty portfolio table correctly when no repos are configured", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-build-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
 
     await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -211,7 +211,7 @@ describe("build command", () => {
   });
 
   test("renders historical timeline entries from snapshots", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-build-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -222,7 +222,7 @@ describe("build command", () => {
     const alpha = await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -263,7 +263,7 @@ describe("build command", () => {
   });
 
   test("renders proposal lifecycle section with open bucket for accepted proposals", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-build-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -274,7 +274,7 @@ describe("build command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -315,7 +315,7 @@ describe("build command", () => {
   });
 
   test("renders suppression badge on cards when proposal is open", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-build-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -327,7 +327,7 @@ describe("build command", () => {
     await createGitRepo(sourcesDir, "beta", "# Beta\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -369,7 +369,7 @@ describe("build command", () => {
   });
 
   test("renders confidence level badges on recommendation cards", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-build-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -380,7 +380,7 @@ describe("build command", () => {
     await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,
@@ -411,7 +411,7 @@ describe("build command", () => {
   });
 
   test("renders timeline deltas when focus or counts change", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-build-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -423,7 +423,7 @@ describe("build command", () => {
     await createGitRepo(sourcesDir, "beta", "# Beta\n\nTODO: ship\n");
 
     await writeFile(
-      join(decisionRepoDir, "machiavelli.config.json"),
+      join(decisionRepoDir, "abel-ferreira.config.json"),
       JSON.stringify(
         {
           version: 1,

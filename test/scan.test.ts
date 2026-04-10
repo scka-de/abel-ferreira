@@ -21,7 +21,7 @@ async function createGitRepo(root: string, name: string, readmeContent: string):
 
   await mkdir(repoDir, { recursive: true });
   await execFileAsync("git", ["init", repoDir]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "Machiavelli Test"]);
+  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "abel-ferreira test"]);
   await execFileAsync("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
   await writeFile(join(repoDir, "README.md"), readmeContent, "utf8");
   await execFileAsync("git", ["-C", repoDir, "add", "README.md"]);
@@ -45,7 +45,7 @@ async function createTag(repoDir: string, tagName: string): Promise<void> {
 
 async function createDecisionRepoConfig(decisionRepoDir: string, roots: string[]): Promise<void> {
   await writeFile(
-    join(decisionRepoDir, "machiavelli.config.json"),
+    join(decisionRepoDir, "abel-ferreira.config.json"),
     JSON.stringify(
       {
         version: 1,
@@ -69,7 +69,7 @@ async function createDecisionRepoConfig(decisionRepoDir: string, roots: string[]
 
 describe("scan command", () => {
   test("collects observed state from configured repo roots", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -109,7 +109,7 @@ describe("scan command", () => {
   });
 
   test("accepts an explicit decision repo path", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -131,7 +131,7 @@ describe("scan command", () => {
   });
 
   test("does not persist absolute local paths in observed state", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -158,7 +158,7 @@ describe("scan command", () => {
   });
 
   test("keeps repo id stable when the same git history is moved to another directory", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -193,7 +193,7 @@ describe("scan command", () => {
   });
 
   test("captures dirty state, project type, and task markers across tracked files", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -224,7 +224,7 @@ describe("scan command", () => {
   });
 
   test("extracts repo description, activity, tag, dependencies, and structured CLAUDE metadata", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -324,7 +324,7 @@ describe("scan command", () => {
   });
 
   test("extracts dependencies and primary language across common manifest ecosystems", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -404,7 +404,7 @@ describe("scan command", () => {
   });
 
   test("classifies workflow intent from local workflow filenames", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -433,7 +433,7 @@ describe("scan command", () => {
   });
 
   test("does not count prose mentions of TODO and FIXME as structured task markers", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");

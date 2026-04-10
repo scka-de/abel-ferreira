@@ -13,8 +13,8 @@ export const initCommand: CommandDefinition = {
 
       return {
         ok: true,
-        summary: `Created Machiavelli decision repo scaffold at ${createdDir}.`,
-        nextStep: `Add repo roots to ${join(createdDir, "machiavelli.config.json")} and run \`machiavelli scan\`.`
+        summary: `Created abel-ferreira decision repo scaffold at ${createdDir}.`,
+        nextStep: `Add repo roots to ${join(createdDir, "abel-ferreira.config.json")} and run \`abel-ferreira scan\`.`
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown init error.";

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Machiavelli is a local-first decision system for multi-repository builders.
+abel-ferreira is a local-first decision system for multi-repository builders.
 
 Its architecture is designed around one constraint:
 

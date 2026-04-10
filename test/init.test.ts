@@ -14,7 +14,7 @@ afterEach(async () => {
 
 describe("init command", () => {
   test("creates the decision repo scaffold in a new child directory", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-init-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-init-"));
     cleanupDirs.push(baseDir);
 
     const result = await initCommand.run({
@@ -25,7 +25,7 @@ describe("init command", () => {
     expect(result.ok).toBe(true);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
-    const config = await readFile(join(decisionRepoDir, "machiavelli.config.json"), "utf8");
+    const config = await readFile(join(decisionRepoDir, "abel-ferreira.config.json"), "utf8");
     const observedCurrent = await readFile(
       join(decisionRepoDir, "state/observed/current.json"),
       "utf8"
@@ -37,7 +37,7 @@ describe("init command", () => {
   });
 
   test("rejects a non-empty target directory", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-init-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-init-"));
     cleanupDirs.push(baseDir);
 
     await Bun.write(join(baseDir, "existing.txt"), "occupied\n");

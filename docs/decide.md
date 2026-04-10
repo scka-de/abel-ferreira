@@ -2,7 +2,7 @@
 
 ## Why This Document Exists
 
-`decide` is the core of Machiavelli.
+`decide` is the core of abel-ferreira.
 
 Everything else exists to support, inspect, approve, or publish its output.
 
@@ -15,7 +15,7 @@ heuristics.
 
 ## The Product Question
 
-Machiavelli is not trying to answer:
+abel-ferreira is not trying to answer:
 
 - which repo looks busiest
 - which repo changed most recently
@@ -292,7 +292,7 @@ It does need to be honest and operational:
 
 ## Simulated Portfolio Testing
 
-Yes: Machiavelli should validate `decide` with simulated repos, not only with
+Yes: abel-ferreira should validate `decide` with simulated repos, not only with
 isolated unit tests or one real personal portfolio.
 
 The product needs small, adversarial fixture portfolios that behave like real
@@ -364,7 +364,7 @@ The next implementation steps should follow this order:
 
 ## Non-Goal For This Doc
 
-This is not a promise that Machiavelli can infer perfect priority from local
+This is not a promise that abel-ferreira can infer perfect priority from local
 signals alone.
 
 It is a design target for building a decision engine that is:

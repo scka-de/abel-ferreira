@@ -1152,7 +1152,7 @@ export async function readObservedState(
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code ?? "UNKNOWN";
     throw new Error(
-      `Cannot read observed state (${code}): ${filePath}. Run \`machiavelli scan\` first.`
+      `Cannot read observed state (${code}): ${filePath}. Run \`abel-ferreira scan\` first.`
     );
   }
   let parsed: unknown;
@@ -1160,12 +1160,12 @@ export async function readObservedState(
     parsed = JSON.parse(raw);
   } catch {
     throw new Error(
-      `Observed state file contains invalid JSON: ${filePath}. Delete it and run \`machiavelli scan\` to regenerate.`
+      `Observed state file contains invalid JSON: ${filePath}. Delete it and run \`abel-ferreira scan\` to regenerate.`
     );
   }
   if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as ObservedStateSnapshot).repos)) {
     throw new Error(
-      `Observed state file is missing required "repos" array: ${filePath}. Run \`machiavelli scan\` to regenerate.`
+      `Observed state file is missing required "repos" array: ${filePath}. Run \`abel-ferreira scan\` to regenerate.`
     );
   }
   return parsed as ObservedStateSnapshot;
@@ -1206,7 +1206,7 @@ function applyDependencyAdjustments(
       const upstream = resolve(depKey);
       if (!upstream) {
         process.stderr.write(
-          `[machiavelli] Warning: ${configKey}.dependsOn["${depKey}"] does not match any known repo name or id — dependency ignored.\n`
+          `[abel-ferreira] Warning: ${configKey}.dependsOn["${depKey}"] does not match any known repo name or id — dependency ignored.\n`
         );
         continue;
       }

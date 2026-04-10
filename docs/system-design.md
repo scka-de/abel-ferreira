@@ -2,7 +2,7 @@
 
 ## The Product Loop
 
-Machiavelli is designed around one operational loop:
+abel-ferreira is designed around one operational loop:
 
 ```text
 init -> scan -> decide -> approve -> build
@@ -69,7 +69,7 @@ An example layout:
 
 ```text
 decision-repo/
-├── machiavelli.config.json
+├── abel-ferreira.config.json
 ├── state/
 │   ├── observed/
 │   ├── derived/

@@ -629,10 +629,10 @@ export function renderDashboardHtml(data: DashboardData): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Machiavelli — Portfolio intelligence</title>
+    <title>abel-ferreira — Portfolio intelligence</title>
     <meta name="description" content="Portfolio intelligence dashboard. Ranked recommendations for where your attention should go next." />
-    <meta property="og:title" content="Machiavelli — What should I work on next?" />
-    <meta property="og:description" content="Ranked recommendations with evidence. Built by the Machiavelli decision engine." />
+    <meta property="og:title" content="abel-ferreira — What should I work on next?" />
+    <meta property="og:description" content="Ranked recommendations with evidence. Built by the abel-ferreira decision engine." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚖️</text></svg>" />
     <style>
       :root {
@@ -1022,7 +1022,7 @@ export function renderDashboardHtml(data: DashboardData): string {
       <div class="site-header-inner">
         <div class="wordmark">
           <span class="wordmark-icon">⚖️</span>
-          Machiavelli
+          abel-ferreira
         </div>
         ${generatedAt ? `<span class="header-meta">Updated ${escapeHtml(generatedAt)}</span>` : ""}
       </div>
@@ -1118,7 +1118,7 @@ export function renderDashboardHtml(data: DashboardData): string {
     </main>
     <footer class="site-footer">
       <div class="site-footer-inner">
-        <span>Built by <a href="https://github.com/gus/machiavelli">Machiavelli</a> — portfolio intelligence for builders</span>
+        <span>Built by <a href="https://github.com/scka-de/abel-ferreira">abel-ferreira</a> — portfolio intelligence for builders</span>
         ${generatedAt ? `<span>${escapeHtml(generatedAt)}</span>` : ""}
       </div>
     </footer>

@@ -21,7 +21,7 @@ npm-debug.log*
 bun-debug.log*
 
 # Local state
-.machiavelli/
+.abel-ferreira/
 .tmp/
 tmp/
 AGENTS.md

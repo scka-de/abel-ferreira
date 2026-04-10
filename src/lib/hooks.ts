@@ -11,11 +11,11 @@ export interface HookContext {
 /** Environment variables injected into every hook process. */
 function buildHookEnv(ctx: HookContext): Record<string, string> {
   return {
-    MACH_REPO_NAME: ctx.repoName,
-    MACH_REPO_PATH: ctx.repoPath,
-    MACH_TITLE: ctx.title,
-    MACH_PROPOSAL_CLASS: ctx.proposalClass,
-    MACH_WHY_NOW: ctx.whyNow
+    ABEL_REPO_NAME: ctx.repoName,
+    ABEL_REPO_PATH: ctx.repoPath,
+    ABEL_TITLE: ctx.title,
+    ABEL_PROPOSAL_CLASS: ctx.proposalClass,
+    ABEL_WHY_NOW: ctx.whyNow
   };
 }
 
@@ -23,7 +23,7 @@ function buildHookEnv(ctx: HookContext): Record<string, string> {
  * Interpolates `{placeholder}` template variables in a hook command string.
  *
  * WARNING: values are inserted verbatim. Do NOT pass this result to a shell
- * unless every value has been shell-quoted. Prefer using the MACH_* environment
+ * unless every value has been shell-quoted. Prefer using the ABEL_* environment
  * variables that execHook injects instead.
  */
 export function interpolateHookTemplate(template: string, ctx: HookContext): string {
@@ -40,10 +40,10 @@ const HOOK_TIMEOUT_MS = 30_000;
 /**
  * Run a shell command as a post-approval hook.
  *
- * Context values are injected as MACH_* environment variables so the hook
+ * Context values are injected as ABEL_* environment variables so the hook
  * can reference them safely without risk of shell injection. Example:
  *
- *   "onApprove": "gh issue create --title \"$MACH_TITLE\" --repo \"$MACH_REPO_NAME\""
+ *   "onApprove": "gh issue create --title \"$ABEL_TITLE\" --repo \"$ABEL_REPO_NAME\""
  *
  * The hook is killed with SIGTERM after 30 seconds.
  * In non-TTY environments, stderr is captured and attached to the thrown error.

@@ -30,7 +30,7 @@ export async function createGitRepo(
 
   await mkdir(repoDir, { recursive: true });
   await execFileAsync("git", ["init", repoDir]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "Machiavelli Test"]);
+  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "abel-ferreira test"]);
   await execFileAsync("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
   await writeFile(join(repoDir, "README.md"), readmeContent, "utf8");
   await execFileAsync("git", ["-C", repoDir, "add", "README.md"]);
@@ -49,7 +49,7 @@ export async function createGitRepoWithCommitDate(
 
   await mkdir(repoDir, { recursive: true });
   await execFileAsync("git", ["init", repoDir]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "Machiavelli Test"]);
+  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "abel-ferreira test"]);
   await execFileAsync("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
   await writeFile(join(repoDir, "README.md"), readmeContent, "utf8");
   await execFileAsync("git", ["-C", repoDir, "add", "README.md"]);
@@ -82,7 +82,7 @@ export async function writeDecisionRepoConfig(
   decisionOverrides?: DecisionRepoConfig["decision"]["repos"]
 ): Promise<void> {
   await writeFile(
-    join(decisionRepoDir, "machiavelli.config.json"),
+    join(decisionRepoDir, "abel-ferreira.config.json"),
     JSON.stringify(
       {
         version: 1,

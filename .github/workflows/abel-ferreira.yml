@@ -1,10 +1,10 @@
-name: Machiavelli
+name: abel-ferreira
 
 # Copy this workflow to your decision repo to run the portfolio intelligence loop
 # automatically on a schedule and publish the dashboard to GitHub Pages.
 #
 # Required: enable GitHub Pages in repo settings (source: GitHub Actions).
-# Optional: set MACHIAVELLI_APPROVE_BYPASS=true to skip approval gate in CI
+# Optional: set ABEL_APPROVE_BYPASS=true to skip approval gate in CI
 #           (not recommended — approval is part of the trust model).
 
 on:
@@ -26,7 +26,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: machiavelli-pages
+  group: abel-ferreira-pages
   cancel-in-progress: false
 
 jobs:
@@ -45,20 +45,20 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Install Machiavelli
+      - name: Install abel-ferreira
         run: bun install
 
       - name: Configure git
         run: |
-          git config user.name "Machiavelli Bot"
-          git config user.email "machiavelli@users.noreply.github.com"
+          git config user.name "abel-ferreira bot"
+          git config user.email "abel-ferreira@users.noreply.github.com"
 
       - name: Scan portfolio
         run: bun run src/cli.ts scan
         env:
           # Make git available to scan command across repo roots.
           # If your repos are on disk alongside the decision repo, adjust paths
-          # in machiavelli.config.json instead.
+          # in abel-ferreira.config.json instead.
           GIT_DISCOVERY_ACROSS_FILESYSTEM: 1
 
       - name: Decide (rank recommendations)
@@ -73,7 +73,7 @@ jobs:
       - name: Commit state snapshots
         run: |
           git add state/ snapshots/ site/ || true
-          git diff --cached --quiet || git commit -m "chore: machiavelli snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          git diff --cached --quiet || git commit -m "chore: abel-ferreira snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
           git push
 
       - name: Upload Pages artifact

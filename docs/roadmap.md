@@ -6,7 +6,7 @@ This roadmap is intentionally biased toward the core trust loop:
 init -> scan -> decide -> approve -> build
 ```
 
-Machiavelli only works if that loop is genuinely useful before any optional integrations are added.
+abel-ferreira only works if that loop is genuinely useful before any optional integrations are added.
 
 ## Roadmap Principles
 
@@ -41,10 +41,10 @@ Goal: create the product's source-of-truth repo and ingest facts from source rep
 
 ### Deliverables
 
-- `machiavelli init`
+- `abel-ferreira init`
 - config file generation
 - local repo root onboarding
-- `machiavelli scan`
+- `abel-ferreira scan`
 - observed-state snapshots
 - current pointers for observed state
 
@@ -97,7 +97,7 @@ Goal: turn project ranking into actionable next-step suggestions without crossin
 - task proposal generation
 - proposal lifecycle support
 - `suggested`, `accepted`, `dismissed`, `postponed`, `outdated`, `refined` states
-- `machiavelli approve`
+- `abel-ferreira approve`
 - approved-action persistence
 
 ### Key Questions
@@ -118,7 +118,7 @@ Goal: make the decision loop visible, inspectable, and shareable.
 
 ### Deliverables
 
-- `machiavelli build`
+- `abel-ferreira build`
 - recommendation-first static dashboard
 - portfolio summary views
 - task proposal inspection

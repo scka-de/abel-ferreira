@@ -20,10 +20,10 @@ const c = {
 export function formatHelp(commands: readonly CommandDefinition[]): string {
   const lines: string[] = [
     "",
-    `  ${c.bold("⚖️  Machiavelli")}  ${c.dim("Portfolio intelligence for builders.")}`,
+    `  ${c.bold("abel-ferreira")}  ${c.dim("Portfolio intelligence for builders.")}`,
     "",
     `  ${c.cyan("Usage")}`,
-    `    machiavelli ${c.dim("<command>")} ${c.dim("[args]")}`,
+    `    abel-ferreira ${c.dim("<command>")} ${c.dim("[args]")}`,
     "",
     `  ${c.cyan("Commands")}`,
   ];
@@ -33,7 +33,7 @@ export function formatHelp(commands: readonly CommandDefinition[]): string {
   }
 
   lines.push("");
-  lines.push(`  ${c.dim("Run")} machiavelli <command> --help ${c.dim("for details.")}`);
+  lines.push(`  ${c.dim("Run")} abel-ferreira <command> --help ${c.dim("for details.")}`);
   lines.push("");
 
   return lines.join("\n");
@@ -99,7 +99,7 @@ export function formatDecideResult(ctx: DecideDisplayContext): string {
       }
     }
   } else {
-    lines.push(`  ${c.yellow("No repos available.")} Run ${c.bold("machiavelli scan")} first.`);
+    lines.push(`  ${c.yellow("No repos available.")} Run ${c.bold("abel-ferreira scan")} first.`);
   }
 
   const notes: string[] = [];
@@ -107,7 +107,7 @@ export function formatDecideResult(ctx: DecideDisplayContext): string {
     notes.push(`${ctx.suppressedCount} suppressed by open decisions`);
   }
   if (ctx.lowConfidenceCount > 0) {
-    notes.push(`${ctx.lowConfidenceCount} low-confidence — add context in machiavelli.config.json`);
+    notes.push(`${ctx.lowConfidenceCount} low-confidence — add context in abel-ferreira.config.json`);
   }
   if (notes.length > 0) {
     lines.push("");

@@ -24,7 +24,7 @@ afterEach(async () => {
 
 describe("decide command", () => {
   test("derives ranked recommendations from observed state", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -66,7 +66,7 @@ describe("decide command", () => {
   });
 
   test("prioritizes dirty repos and emits a checkpoint-focused proposal", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -190,7 +190,7 @@ describe("decide command", () => {
   });
 
   test("uses a restart proposal for stale repos", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -224,7 +224,7 @@ describe("decide command", () => {
   });
 
   test("prioritizes high-value repos over noisier repos when manual context says they matter", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -260,7 +260,7 @@ describe("decide command", () => {
   });
 
   test("uses a deadline-aware proposal when a near-term deadline exists", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -297,7 +297,7 @@ describe("decide command", () => {
   });
 
   test("deprioritizes blocked repos when another repo is ready to move", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "blocked-vs-ready");
@@ -335,7 +335,7 @@ describe("decide command", () => {
   });
 
   test("keeps blocked repos in focus-now when a local next task is explicitly known", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -383,7 +383,7 @@ describe("decide command", () => {
   });
 
   test("keeps proposal id stable when wording changes within the same proposal class", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -427,7 +427,7 @@ describe("decide command", () => {
   });
 
   test("classifies archive-role repos as ignore-for-now", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -469,7 +469,7 @@ describe("decide command", () => {
   });
 
   test("uses upside and risk inputs to elevate a quiet but strategically urgent repo", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "quiet-high-upside");
@@ -509,7 +509,7 @@ describe("decide command", () => {
   });
 
   test("treats doNotFocusBefore as a hard hold, not just a soft penalty", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -552,7 +552,7 @@ describe("decide command", () => {
   });
 
   test("uses repo root keys to avoid leaking context across duplicate repo names", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -618,7 +618,7 @@ describe("decide command", () => {
   });
 
   test("handles a portfolio with mixed repo maturity levels", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "maturity-spectrum");
@@ -659,7 +659,7 @@ describe("decide command", () => {
   });
 
   test("handles products at different lifecycle stages in the same portfolio", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "lifecycle-spectrum");
@@ -709,7 +709,7 @@ describe("decide command", () => {
   });
 
   test("distinguishes strong, weak, and misleading signal quality", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "signal-quality-spectrum");
@@ -751,7 +751,7 @@ describe("decide command", () => {
   });
 
   test("uses workflow and activity signals to preserve momentum when execution path is clear", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "momentum-vs-noise");
@@ -781,7 +781,7 @@ describe("decide command", () => {
   });
 
   test("suppresses a repo's recommendation when an accepted proposal is open for the same class", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "accepted-proposal-suppresses-rescore");
@@ -822,7 +822,7 @@ describe("decide command", () => {
   });
 
   test("re-surfaces a postponed repo once the expiry date passes", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "accepted-proposal-suppresses-rescore");
@@ -860,7 +860,7 @@ describe("decide command", () => {
   });
 
   test("decide output mentions suppressed proposals in summary", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "accepted-proposal-suppresses-rescore");
@@ -887,7 +887,7 @@ describe("decide command", () => {
   });
 
   test("maintenance-heavy portfolio: bet with explicit context beats maintenance churn", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "maintenance-heavy");
@@ -927,7 +927,7 @@ describe("decide command", () => {
   });
 
   test("dormant-but-strategic repo re-surfaces when context confirms value", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "dormant-but-strategic");
@@ -958,7 +958,7 @@ describe("decide command", () => {
   });
 
   test("noisy-low-value repo does not dominate a quieter but better-specified repo", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "noisy-low-value");
@@ -986,7 +986,7 @@ describe("decide command", () => {
   });
 
   test("proposalId is stable across two consecutive rescans with identical signals", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -1019,7 +1019,7 @@ describe("decide command", () => {
   });
 
   test("topFocusContext stays stable when scores do not change between rescans", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
@@ -1108,7 +1108,7 @@ describe("decide command", () => {
   });
 
   test("penalizes repos that are quiet and underspecified when compared to clearer options", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "underspecified-vs-clear");
@@ -1137,7 +1137,7 @@ describe("decide command", () => {
   });
 
   test("dependency penalty lowers readiness for downstream repo when upstream is not ready", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "dependency-graph");
@@ -1171,7 +1171,7 @@ describe("decide command", () => {
   });
 
   test("dependency boost raises value for upstream repo when depended on by high-value downstream", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "dependency-graph");
@@ -1231,7 +1231,7 @@ describe("decide command", () => {
   });
 
   test("dependency cycle does not crash and produces valid output", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "dependency-graph");
@@ -1249,7 +1249,7 @@ describe("decide command", () => {
   });
 
   test("unresolvable dependency key is silently ignored", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-decide-"));
     cleanupDirs.push(baseDir);
 
     const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "dependency-graph");

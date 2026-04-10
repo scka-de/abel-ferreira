@@ -1,6 +1,6 @@
-# Machiavelli — Portfolio Intelligence for Builders
+# abel-ferreira — Portfolio Intelligence for Builders
 
-> "gstack makes you fast on a project. Machiavelli tells you which project to be fast on."
+> "gstack makes you fast on a project. abel-ferreira tells you which project to be fast on."
 
 This document is the product spec.
 
@@ -26,7 +26,7 @@ This problem compounds. Every hour spent on the wrong project is an hour not spe
 
 ### Product Thesis
 
-Machiavelli should not be a prettier way to inspect repositories. It should be the fastest trustworthy answer to one question:
+abel-ferreira should not be a prettier way to inspect repositories. It should be the fastest trustworthy answer to one question:
 
 **What should I work on next, and why?**
 
@@ -34,7 +34,7 @@ The dashboard is supporting evidence. The product is the recommendation engine p
 
 ### Core Product Shape
 
-Machiavelli creates a dedicated **decision repo** for the user.
+abel-ferreira creates a dedicated **decision repo** for the user.
 
 That repo becomes the operational hub for:
 
@@ -59,21 +59,21 @@ Everything else is in service of making that loop useful enough to become a dail
 2. **Produce a recommendation the user can trust** — Every prioritization output must cite the signals behind it so the user can quickly accept, reject, or tune it.
 3. **Make portfolio health visible** — Transform invisible decay (stale branches, abandoned PRs, rotting TODOs) into a visible, scannable portfolio state.
 4. **Surface hidden connections** — Automatically detect shared dependencies, duplicated patterns, and cross-project opportunities that a human scanning 20+ repos would miss.
-5. **Zero-friction adoption** — Running `npx machiavelli` in a Projects directory should produce value in under 60 seconds, with zero configuration.
+5. **Zero-friction adoption** — Running `bunx abel-ferreira` in a Projects directory should produce value in under 60 seconds, with zero configuration.
 6. **Be genuinely useful to others** — This is not a personal tool wrapped in OSS. The design must be general enough that any multi-repo builder gets value on day 1.
 
 ---
 
 ## Non-Goals
 
-1. **Not a project management tool** — Machiavelli does not replace Linear, Jira, or GitHub Issues. It reads signals; it does not manage tasks. Reason: the market is saturated and the value is in intelligence, not CRUD.
+1. **Not a project management tool** — abel-ferreira does not replace Linear, Jira, or GitHub Issues. It reads signals; it does not manage tasks. Reason: the market is saturated and the value is in intelligence, not CRUD.
 2. **Not an MCP server** — No protocol dependencies. It is a CLI that generates static output. Reason: maximum portability, minimum coupling. Anyone with Node.js can use it.
 3. **Not a SaaS or paid product** — Fully open-source, MIT license, no telemetry, no accounts, no cloud. Reason: trust is everything for a tool that reads your repos. And the distribution advantage of pure OSS outweighs monetization at this stage.
 4. **Not tied to gstack or Claude Code** — Works with any repo structure. gstack/CLAUDE.md awareness is a bonus, not a requirement. A Python-only developer with 10 Django repos should get equal value.
 5. **Not a real-time daemon** — Runs on-demand or via cron/GitHub Action. No background process. Reason: simplicity, predictability, lower barrier.
 6. **Not dashboard-first** — The UI exists to justify and inspect prioritization decisions. If a feature makes the dashboard richer but the recommendation no better, it is not core.
-7. **Not heuristic theater** — Machiavelli should avoid noisy signals that look intelligent but are not reliably actionable. False confidence is worse than missing data.
-8. **Not autonomous task creation** — Machiavelli may propose tasks, but task creation and execution require explicit human approval. Recommendation without control is useful; automation without trust is not.
+7. **Not heuristic theater** — abel-ferreira should avoid noisy signals that look intelligent but are not reliably actionable. False confidence is worse than missing data.
+8. **Not autonomous task creation** — abel-ferreira may propose tasks, but task creation and execution require explicit human approval. Recommendation without control is useful; automation without trust is not.
 
 ---
 
@@ -83,7 +83,7 @@ Everything else is in service of making that loop useful enough to become a dail
 
 - As a solo builder with 15+ repos, I want to run one command and get a ranked recommendation for what to work on next so that I stop defaulting to whatever I touched last.
 - As a solo builder, I want each recommendation to explain itself in plain language so that I can decide whether to trust it in under 30 seconds.
-- As a solo builder, I want Machiavelli to create a dedicated decision repo so that I have one stable place to see portfolio state, approve next tasks, and track what was chosen over time.
+- As a solo builder, I want abel-ferreira to create a dedicated decision repo so that I have one stable place to see portfolio state, approve next tasks, and track what was chosen over time.
 - As a solo builder, I want to see a momentum score per project (accelerating vs. stalling) so that I can identify projects that are dying before I notice.
 - As a solo builder, I want suggested next tasks to include visible evidence so that I can approve them confidently before they are turned into action.
 - As a solo builder, I want to see connections between my projects (shared deps, similar patterns, potential code reuse) so that I stop solving the same problem twice in different repos.
@@ -102,8 +102,8 @@ Everything else is in service of making that loop useful enough to become a dail
 
 ### Product Quality Bar
 
-- If Machiavelli cannot say why a project is ranked first, it has failed.
-- If Machiavelli proposes a task but cannot show the evidence behind that proposal, it has failed.
+- If abel-ferreira cannot say why a project is ranked first, it has failed.
+- If abel-ferreira proposes a task but cannot show the evidence behind that proposal, it has failed.
 - If the recommendation output is ignored and the dashboard is only glanced at, the product has become dashboardware.
 - If alerts create more false positives than real action, trust will collapse and usage will decay.
 
@@ -117,7 +117,7 @@ Everything else is in service of making that loop useful enough to become a dail
 Create a dedicated repository that becomes the user's portfolio command center.
 
 Acceptance criteria:
-- [ ] `npx machiavelli init` creates a new git repo or initializes Machiavelli in an existing empty repo
+- [ ] `bunx abel-ferreira init` creates a new git repo or initializes abel-ferreira in an existing empty repo
 - [ ] The decision repo stores configuration, generated data, approved tasks, and static site output
 - [ ] The decision repo contains a clear onboarding flow for adding local repo roots
 - [ ] The decision repo is usable without requiring Claude, Codex, or any external AI integration
@@ -127,7 +127,7 @@ Acceptance criteria:
 Scan a directory of repos and extract structured metadata from each.
 
 Acceptance criteria:
-- [ ] `npx machiavelli scan ~/Projects` scans all subdirectories containing `.git`
+- [ ] `bunx abel-ferreira scan ~/Projects` scans all subdirectories containing `.git`
 - [ ] For each repo, extracts: name, description (from README first line or package.json), primary language, last commit date, commit frequency (last 7/30/90 days), open branches count, latest tag/version, dependencies (from package.json, Cargo.toml, pyproject.toml, go.mod)
 - [ ] Reads and parses CLAUDE.md if present (extracts project description, status, tech stack)
 - [ ] Reads and parses README.md first section if present
@@ -142,7 +142,7 @@ Calculate a momentum score per project indicating whether it is accelerating, st
 Acceptance criteria:
 - [ ] Score based on: commit frequency trend (last 7d vs 30d vs 90d), recency of last commit, branch activity, presence of recent TODOs/FIXMEs
 - [ ] Score expressed as one of: 🔥 Accelerating, ✅ Active, 😴 Dormant, 💀 Stale, 🗄️ Archived
-- [ ] Threshold for each category is configurable via `machiavelli.config.json` (optional file)
+- [ ] Threshold for each category is configurable via `abel-ferreira.config.json` (optional file)
 - [ ] Score calculation is deterministic (same input → same output, no LLM needed)
 
 **P0.3 — Staleness Detector**
@@ -158,7 +158,7 @@ Acceptance criteria:
 Suggest which project to work on next.
 
 Acceptance criteria:
-- [ ] Produces a ranked list of projects based on momentum, staleness alerts, time since last touched, optional user-defined priority labels, and optional deadlines from `machiavelli.config.json`
+- [ ] Produces a ranked list of projects based on momentum, staleness alerts, time since last touched, optional user-defined priority labels, and optional deadlines from `abel-ferreira.config.json`
 - [ ] Output includes a short explanation per recommendation, for example: `"compliance-tool: launch deadline in 89 days + 3 critical alerts + no commits in 2 weeks"`
 - [ ] Explanation cites the exact signals used in scoring
 - [ ] No LLM required — deterministic algorithm
@@ -168,7 +168,7 @@ Acceptance criteria:
 Suggest concrete next tasks, but require approval before they become actionable.
 
 Acceptance criteria:
-- [ ] For the top recommended projects, Machiavelli proposes 1-3 next tasks
+- [ ] For the top recommended projects, abel-ferreira proposes 1-3 next tasks
 - [ ] Each task proposal includes evidence drawn from repo state, for example CLAUDE.md, README, recent commits, open branches, TODO/FIXME patterns, or configured deadlines
 - [ ] Proposed tasks are clearly labeled as suggestions, not facts
 - [ ] User can approve, reject, or ignore each proposal
@@ -179,7 +179,7 @@ Acceptance criteria:
 Generate a static site from `portfolio.json` that visualizes the portfolio and makes the recommendation inspectable.
 
 Acceptance criteria:
-- [ ] `npx machiavelli build` generates a static site in `./site/` directory
+- [ ] `bunx abel-ferreira build` generates a static site in `./site/` directory
 - [ ] Dashboard leads with: recommended next project, top 3 ranked projects, and the reasons for each
 - [ ] Dashboard also shows: table of all projects sortable by momentum/name/last-commit, individual project cards with tech stack badges + momentum indicator + alerts, portfolio-level stats (total repos, active count, language breakdown, total commits this month)
 - [ ] Site is a single HTML file with embedded CSS/JS (no build step needed for the site itself)
@@ -206,7 +206,7 @@ Optionally synchronize approved tasks with GitHub Issues.
 Acceptance criteria:
 - [ ] User can map approved task proposals to GitHub Issues in the decision repo or source repos
 - [ ] Sync is opt-in and explicit
-- [ ] Machiavelli keeps a link between the approved task record and the GitHub Issue
+- [ ] abel-ferreira keeps a link between the approved task record and the GitHub Issue
 - [ ] Failed syncs are visible and recoverable
 
 **P1.1 — Dependency Graph**
@@ -315,7 +315,7 @@ The implementation-oriented material has been split out on purpose:
 | 3 | Should the dashboard support portfolio comparison (my portfolio vs. another user's public portfolio)? | Product | No — defer to P2 |
 | 4 | Is Bun-only acceptable for v1, or must Node.js work from day 1? | Engineering | Yes — decide before starting. Recommendation: Bun primary, npx compat from day 1 |
 | 5 | Should we detect and parse Obsidian vaults in the portfolio as a project type? | Product | No — interesting but out of scope for v1 |
-| 6 | Name: is "Machiavelli" the final name? Could be controversial. Alternatives: "Stratego", "Overwatch", "Portfolio Pulse" | Product/Marketing | No — ship with Machiavelli, rename if community feedback suggests it |
+| 6 | Name: is "abel-ferreira" the final name? Could be controversial. Alternatives: "Stratego", "Overwatch", "Portfolio Pulse" | Product/Marketing | No — ship with abel-ferreira, rename if community feedback suggests it |
 | 7 | Should the decision repo live as a standalone repo or be initializable inside an existing empty repo? | Engineering | No — support both |
 | 8 | Should approved tasks sync to source repos or stay centralized in the decision repo by default? | Product/Engineering | No — central by default, sync optional |
 
@@ -354,7 +354,7 @@ The implementation-oriented material has been split out on purpose:
 ## Why This Wins
 
 1. **The problem is real and growing** — AI tools are creating multi-project builders faster than project management tools can adapt.
-2. **Zero competition in this exact niche** — Project management tools (Linear, Notion) manage tasks *within* projects. Machiavelli manages attention *across* projects. Nobody does this.
+2. **Zero competition in this exact niche** — Project management tools (Linear, Notion) manage tasks *within* projects. abel-ferreira manages attention *across* projects. Nobody does this.
 3. **Perfect distribution** — gstack's audience (solo builders using AI tools) is exactly the audience that has this problem. One tweet from someone who uses both creates a flywheel.
 4. **Dogfooding from day 1** — A builder with a large real portfolio can validate the product immediately. The resulting dashboard is both the first user test and a strong marketing asset.
 5. **Low effort, high signal** — v0.1 is genuinely useful in 1-2 days of work. The ROI starts immediately.

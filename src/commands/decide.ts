@@ -64,7 +64,7 @@ export const decideCommand: CommandDefinition = {
       ).length;
       const confidenceNote =
         lowConfidenceCount > 0
-          ? ` ${lowConfidenceCount} repo${lowConfidenceCount === 1 ? "" : "s"} have low-confidence signals — add context in machiavelli.config.json to improve ranking.`
+          ? ` ${lowConfidenceCount} repo${lowConfidenceCount === 1 ? "" : "s"} have low-confidence signals — add context in abel-ferreira.config.json to improve ranking.`
           : "";
 
       const proposal = top && !top.suppressionStatus?.isSuppressed ? top.proposalTitle : null;
@@ -92,8 +92,8 @@ export const decideCommand: CommandDefinition = {
         ok: true,
         summary: `Ranked ${derived.recommendationCount} repos. ${topLabel}${whyNow}${whyNotNext}${suppressedNote}${confidenceNote}`,
         nextStep: proposal ? `Proposal: ${proposal}` : top
-          ? `${top.repoName} has an open ${top.suppressionStatus?.reason} proposal — run \`machiavelli approve\` to complete or dismiss it first.`
-          : "Run `machiavelli scan` after configuring at least one repo root."
+          ? `${top.repoName} has an open ${top.suppressionStatus?.reason} proposal — run \`abel-ferreira approve\` to complete or dismiss it first.`
+          : "Run `abel-ferreira scan` after configuring at least one repo root."
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown decide error.";

@@ -60,7 +60,7 @@ export async function createDecisionRepo(targetDir: string): Promise<string> {
   }
 
   await writeFile(
-    join(resolvedDir, "machiavelli.config.json"),
+    join(resolvedDir, "abel-ferreira.config.json"),
     JSON.stringify(createConfig(), null, 2) + "\n",
     "utf8"
   );
@@ -68,7 +68,7 @@ export async function createDecisionRepo(targetDir: string): Promise<string> {
   await writeFile(
     join(resolvedDir, "README.md"),
     [
-      "# Machiavelli Decision Repo",
+      "# abel-ferreira Decision Repo",
       "",
       "This directory is the source of truth for your portfolio decision loop.",
       "",

@@ -2,7 +2,7 @@
 
 ## Why This Exists
 
-Machiavelli does not live or die on parser correctness alone.
+abel-ferreira does not live or die on parser correctness alone.
 
 It lives or dies on whether `decide` behaves sanely across messy portfolio
 conditions:

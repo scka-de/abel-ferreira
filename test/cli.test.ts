@@ -22,7 +22,7 @@ describe("help output", () => {
   test("includes all commands", () => {
     const help = formatHelp(commands);
 
-    expect(help).toContain("machiavelli <command>");
+    expect(help).toContain("abel-ferreira <command>");
     expect(help).toContain("init");
     expect(help).toContain("scan");
     expect(help).toContain("decide");

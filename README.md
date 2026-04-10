@@ -1,11 +1,11 @@
-# Machiavelli
+# abel-ferreira
 
 **Portfolio intelligence for builders.**
 
 > AI tools made execution cheap. The new bottleneck is attention.  
-> Machiavelli helps you decide which project deserves your next hour — with evidence, not gut feel.
+> abel-ferreira helps you decide which project deserves your next hour — with evidence, not gut feel.
 
-Machiavelli is an open-source CLI for builders who manage many repositories at once. It scans your portfolio, ranks where your attention should go next, proposes next tasks with visible evidence, and publishes a static dashboard you can review or share.
+abel-ferreira is an open-source CLI for builders who manage many repositories at once. It scans your portfolio, ranks where your attention should go next, proposes next tasks with visible evidence, and publishes a static dashboard you can review or share.
 
 ---
 
@@ -29,7 +29,7 @@ The new bottleneck is attention.
 
 If you maintain 10, 20, or 50 repositories, the hardest question is no longer _"can I build this?"_ — it's _"what should I work on next, and why?"_
 
-Most people answer that question with memory, recency bias, or whatever feels exciting. Machiavelli replaces that with a visible, reviewable decision loop.
+Most people answer that question with memory, recency bias, or whatever feels exciting. abel-ferreira replaces that with a visible, reviewable decision loop.
 
 ---
 
@@ -49,7 +49,7 @@ Most people answer that question with memory, recency bias, or whatever feels ex
 init → scan → decide → approve → build
 ```
 
-Machiavelli is not a project manager. It does not replace GitHub Issues, Linear, or Jira. It is a portfolio operating layer — a trustworthy answer to _"what should I work on next?"_
+abel-ferreira is not a project manager. It does not replace GitHub Issues, Linear, or Jira. It is a portfolio operating layer — a trustworthy answer to _"what should I work on next?"_
 
 ---
 
@@ -74,7 +74,7 @@ Requires [Bun](https://bun.sh) ≥ 1.3.0.
 bunx abel-ferreira init my-decisions
 cd my-decisions
 
-# 2. Edit machiavelli.config.json — point at your repos,
+# 2. Edit abel-ferreira.config.json — point at your repos,
 #    add strategic context in the decision.repos section
 
 # 3. Run the full loop
@@ -88,7 +88,7 @@ bunx abel-ferreira build                                       # publish
 
 ## Configuration
 
-## `machiavelli.config.json`
+## `abel-ferreira.config.json`
 
 ```json
 {
@@ -118,7 +118,7 @@ bunx abel-ferreira build                                       # publish
     }
   },
   "hooks": {
-    "onApprove": "gh issue create --title \"$MACH_TITLE\" --repo \"$MACH_REPO_NAME\""
+    "onApprove": "gh issue create --title \"$ABEL_TITLE\" --repo \"$ABEL_REPO_NAME\""
   },
   "paths": {
     "observedCurrent": "state/observed/current.json",
@@ -179,7 +179,7 @@ Run a shell command automatically when a proposal is accepted:
 ```json
 {
   "hooks": {
-    "onApprove": "gh issue create --title \"$MACH_TITLE\" --repo \"$MACH_REPO_NAME\""
+    "onApprove": "gh issue create --title \"$ABEL_TITLE\" --repo \"$ABEL_REPO_NAME\""
   }
 }
 ```
@@ -188,11 +188,11 @@ Context is injected as environment variables — use them with `$VAR` in your ho
 
 | Variable | Value |
 |---|---|
-| `$MACH_REPO_NAME` | Repo name |
-| `$MACH_REPO_PATH` | Absolute path to the repo on disk |
-| `$MACH_TITLE` | Proposal title |
-| `$MACH_PROPOSAL_CLASS` | e.g. `focus-fixme`, `focus-todo`, `deadline` |
-| `$MACH_WHY_NOW` | Joined reasons from the ranking engine |
+| `$ABEL_REPO_NAME` | Repo name |
+| `$ABEL_REPO_PATH` | Absolute path to the repo on disk |
+| `$ABEL_TITLE` | Proposal title |
+| `$ABEL_PROPOSAL_CLASS` | e.g. `focus-fixme`, `focus-todo`, `deadline` |
+| `$ABEL_WHY_NOW` | Joined reasons from the ranking engine |
 
 The hook fires only on `accepted` transitions. If it fails, the approval record is preserved but `ok: false` is returned — so scripts and CI will see the failure.
 
