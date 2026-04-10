@@ -55,11 +55,23 @@ export interface ObservedRepo {
   id: string;
   name: string;
   root: string;
+  description: string | null;
   lastCommitAt: string | null;
+  commitActivity: {
+    last7d: number;
+    last30d: number;
+    last90d: number;
+  };
+  latestTag: string | null;
   branchCount: number;
   isDirty: boolean;
   hasReadme: boolean;
   hasClaude: boolean;
+  readmeSummary: string | null;
+  claudeStatus: string | null;
+  claudeTechStack: string[];
+  dependencies: string[];
+  primaryLanguage: string;
   projectType: "node" | "python" | "rust" | "go" | "unknown";
   todoCount: number;
   fixmeCount: number;

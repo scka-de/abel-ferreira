@@ -37,10 +37,17 @@ Observed state contains facts gathered from configured repositories.
 Examples:
 
 - repo name
+- repo description
 - last commit date
+- commit activity windows
+- latest tag
 - dirty working tree status
 - branch count
 - project type inferred from common manifests
+- primary language
+- dependency names from common manifests
+- README summary
+- structured CLAUDE status and tech stack when explicitly present
 - CLAUDE.md presence
 - TODO/FIXME counts across tracked guidance files
 - CI status when available
