@@ -11,6 +11,9 @@ import type {
 
 const execFileAsync = promisify(execFile);
 const SIGNAL_FILES = ["README.md", "CLAUDE.md", "TODO.md"] as const;
+const README_HEADLINE_PATTERN = /^#\s+/;
+const CLAUDE_STATUS_PATTERN = /^status:\s*(.+)$/im;
+const CLAUDE_TECH_STACK_PATTERN = /^tech stack:\s*(.+)$/im;
 
 async function pathExists(path: string): Promise<boolean> {
   try {
@@ -91,6 +94,14 @@ async function countMarkers(
   return count;
 }
 
+async function readTextFileIfPresent(path: string): Promise<string | null> {
+  if (!(await pathExists(path))) {
+    return null;
+  }
+
+  return readFile(path, "utf8");
+}
+
 function createRepoId(root: string): string {
   return createHash("sha1").update(root).digest("hex").slice(0, 12);
 }
@@ -137,48 +148,324 @@ async function detectProjectType(
   return "unknown";
 }
 
+async function detectPrimaryLanguage(
+  repoRoot: string,
+  projectType: ObservedRepo["projectType"]
+): Promise<string> {
+  if (projectType === "node") {
+    if ((await pathExists(join(repoRoot, "tsconfig.json"))) || (await pathExists(join(repoRoot, "bunfig.toml")))) {
+      return "typescript";
+    }
+
+    return "javascript";
+  }
+
+  if (projectType === "python") {
+    return "python";
+  }
+
+  if (projectType === "rust") {
+    return "rust";
+  }
+
+  if (projectType === "go") {
+    return "go";
+  }
+
+  return "unknown";
+}
+
 async function isWorkingTreeDirty(repoRoot: string): Promise<boolean> {
   const status = await runGit(repoRoot, "status", "--porcelain");
   return Boolean(status);
 }
 
+function extractReadmeSummary(readme: string | null): string | null {
+  if (!readme) {
+    return null;
+  }
+
+  const lines = readme
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  for (const line of lines) {
+    if (README_HEADLINE_PATTERN.test(line)) {
+      continue;
+    }
+
+    return line.slice(0, 280);
+  }
+
+  return null;
+}
+
+function extractPackageJsonDescription(packageJson: string | null): string | null {
+  if (!packageJson) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(packageJson) as { description?: string };
+    return parsed.description?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function extractClaudeStatus(claude: string | null): string | null {
+  if (!claude) {
+    return null;
+  }
+
+  return claude.match(CLAUDE_STATUS_PATTERN)?.[1]?.trim() || null;
+}
+
+function extractClaudeTechStack(claude: string | null): string[] {
+  if (!claude) {
+    return [];
+  }
+
+  const raw = claude.match(CLAUDE_TECH_STACK_PATTERN)?.[1];
+  if (!raw) {
+    return [];
+  }
+
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .slice(0, 12);
+}
+
+function readPackageDependencies(packageJson: string | null): string[] {
+  if (!packageJson) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(packageJson) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    };
+
+    return [...new Set([
+      ...Object.keys(parsed.dependencies ?? {}),
+      ...Object.keys(parsed.devDependencies ?? {}),
+      ...Object.keys(parsed.peerDependencies ?? {})
+    ])].sort();
+  } catch {
+    return [];
+  }
+}
+
+function readRequirementsDependencies(requirements: string | null): string[] {
+  if (!requirements) {
+    return [];
+  }
+
+  return [...new Set(requirements
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => Boolean(line) && !line.startsWith("#"))
+    .map((line) => line.split(/[<>=~!\[]/, 1)[0]?.trim())
+    .filter((line): line is string => Boolean(line))
+  )].sort();
+}
+
+function readPyprojectDependencies(pyproject: string | null): string[] {
+  if (!pyproject) {
+    return [];
+  }
+
+  const arrayMatch = pyproject.match(/dependencies\s*=\s*\[((?:.|\n)*?)\]/m);
+  if (!arrayMatch) {
+    return [];
+  }
+
+  return [...new Set(arrayMatch[1]
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.replace(/["',]/g, "").trim())
+    .map((line) => line.split(/[<>=~!\[]/, 1)[0]?.trim())
+    .filter((line): line is string => Boolean(line))
+  )].sort();
+}
+
+function readCargoDependencies(cargoToml: string | null): string[] {
+  if (!cargoToml) {
+    return [];
+  }
+
+  const dependencies: string[] = [];
+  let inDependenciesSection = false;
+
+  for (const rawLine of cargoToml.split(/\r?\n/)) {
+    const line = rawLine.trim();
+
+    if (!line || line.startsWith("#")) {
+      continue;
+    }
+
+    if (line === "[dependencies]") {
+      inDependenciesSection = true;
+      continue;
+    }
+
+    if (inDependenciesSection && line.startsWith("[")) {
+      break;
+    }
+
+    if (!inDependenciesSection) {
+      continue;
+    }
+
+    const dependency = line.split("=")[0]?.trim();
+    if (dependency) {
+      dependencies.push(dependency);
+    }
+  }
+
+  return [...new Set(dependencies)].sort();
+}
+
+function readGoDependencies(goMod: string | null): string[] {
+  if (!goMod) {
+    return [];
+  }
+
+  const dependencies: string[] = [];
+  let inRequireBlock = false;
+
+  for (const rawLine of goMod.split(/\r?\n/)) {
+    const line = rawLine.trim();
+
+    if (!line || line.startsWith("//")) {
+      continue;
+    }
+
+    if (line === "require (") {
+      inRequireBlock = true;
+      continue;
+    }
+
+    if (inRequireBlock && line === ")") {
+      inRequireBlock = false;
+      continue;
+    }
+
+    if (line.startsWith("require ")) {
+      const dependency = line.replace(/^require\s+/, "").split(/\s+/, 1)[0];
+      if (dependency) {
+        dependencies.push(dependency);
+      }
+      continue;
+    }
+
+    if (inRequireBlock) {
+      const dependency = line.split(/\s+/, 1)[0];
+      if (dependency) {
+        dependencies.push(dependency);
+      }
+    }
+  }
+
+  return [...new Set(dependencies)].sort();
+}
+
+function mergeDependencies(...groups: string[][]): string[] {
+  return [...new Set(groups.flat())].sort();
+}
+
+async function countCommitsSince(repoRoot: string, since: string): Promise<number> {
+  const output = await runGit(repoRoot, "rev-list", "--count", `--since=${since}`, "HEAD");
+  const parsed = Number(output ?? "0");
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 async function inspectRepo(scanRoot: string, repoRoot: string): Promise<ObservedRepo> {
+  const projectType = await detectProjectType(repoRoot);
   const [
     lastCommitAt,
     branchesOutput,
     remoteUrl,
     rootCommit,
+    latestTag,
     isDirty,
     hasReadme,
     hasClaude,
-    projectType,
+    primaryLanguage,
     trackedTodos,
-    trackedFixmes
+    trackedFixmes,
+    readmeContent,
+    claudeContent,
+    packageJsonContent,
+    pyprojectContent,
+    requirementsContent,
+    cargoTomlContent,
+    goModContent,
+    commitsLast7d,
+    commitsLast30d,
+    commitsLast90d
   ] =
     await Promise.all([
       runGit(repoRoot, "log", "-1", "--format=%cI"),
       runGit(repoRoot, "branch", "--format=%(refname:short)"),
       runGit(repoRoot, "remote", "get-url", "origin"),
       runGit(repoRoot, "rev-list", "--max-parents=0", "HEAD"),
+      runGit(repoRoot, "describe", "--tags", "--abbrev=0"),
       isWorkingTreeDirty(repoRoot),
       pathExists(join(repoRoot, "README.md")),
       pathExists(join(repoRoot, "CLAUDE.md")),
-      detectProjectType(repoRoot),
+      detectPrimaryLanguage(repoRoot, projectType),
       countMarkers(repoRoot, SIGNAL_FILES, "TODO"),
-      countMarkers(repoRoot, SIGNAL_FILES, "FIXME")
+      countMarkers(repoRoot, SIGNAL_FILES, "FIXME"),
+      readTextFileIfPresent(join(repoRoot, "README.md")),
+      readTextFileIfPresent(join(repoRoot, "CLAUDE.md")),
+      readTextFileIfPresent(join(repoRoot, "package.json")),
+      readTextFileIfPresent(join(repoRoot, "pyproject.toml")),
+      readTextFileIfPresent(join(repoRoot, "requirements.txt")),
+      readTextFileIfPresent(join(repoRoot, "Cargo.toml")),
+      readTextFileIfPresent(join(repoRoot, "go.mod")),
+      countCommitsSince(repoRoot, "7 days ago"),
+      countCommitsSince(repoRoot, "30 days ago"),
+      countCommitsSince(repoRoot, "90 days ago")
     ]);
 
   const sanitizedRoot = relative(scanRoot, repoRoot) || ".";
+  const description = extractPackageJsonDescription(packageJsonContent) ?? extractReadmeSummary(readmeContent);
+  const dependencies = mergeDependencies(
+    readPackageDependencies(packageJsonContent),
+    readPyprojectDependencies(pyprojectContent),
+    readRequirementsDependencies(requirementsContent),
+    readCargoDependencies(cargoTomlContent),
+    readGoDependencies(goModContent)
+  );
 
   return {
     id: createRepoId(createRepoKey(scanRoot, repoRoot, remoteUrl, rootCommit)),
     name: basename(repoRoot),
     root: sanitizedRoot,
+    description,
     lastCommitAt,
+    commitActivity: {
+      last7d: commitsLast7d,
+      last30d: commitsLast30d,
+      last90d: commitsLast90d
+    },
+    latestTag,
     branchCount: branchesOutput ? branchesOutput.split("\n").filter(Boolean).length : 0,
     isDirty,
     hasReadme,
     hasClaude,
+    readmeSummary: extractReadmeSummary(readmeContent),
+    claudeStatus: extractClaudeStatus(claudeContent),
+    claudeTechStack: extractClaudeTechStack(claudeContent),
+    dependencies,
+    primaryLanguage,
     projectType,
     todoCount: trackedTodos,
     fixmeCount: trackedFixmes

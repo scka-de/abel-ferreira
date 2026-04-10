@@ -34,6 +34,15 @@ async function writeRepoFile(repoDir: string, relativePath: string, content: str
   await writeFile(join(repoDir, relativePath), content, "utf8");
 }
 
+async function commitAll(repoDir: string, message: string): Promise<void> {
+  await execFileAsync("git", ["-C", repoDir, "add", "."]);
+  await execFileAsync("git", ["-C", repoDir, "commit", "-m", message]);
+}
+
+async function createTag(repoDir: string, tagName: string): Promise<void> {
+  await execFileAsync("git", ["-C", repoDir, "tag", tagName]);
+}
+
 async function createDecisionRepoConfig(decisionRepoDir: string, roots: string[]): Promise<void> {
   await writeFile(
     join(decisionRepoDir, "machiavelli.config.json"),
@@ -90,6 +99,8 @@ describe("scan command", () => {
       "alpha",
       "beta"
     ]);
+    expect(observedCurrent.repos[0].description).toBe("TODO: ship");
+    expect(observedCurrent.repos[0].commitActivity.last30d).toBeGreaterThanOrEqual(1);
     expect(observedCurrent.repos[0].todoCount).toBe(1);
     expect(observedCurrent.repos[0].root).toBe("alpha");
   });
@@ -204,8 +215,147 @@ describe("scan command", () => {
     const repo = observedCurrent.repos[0];
 
     expect(repo.projectType).toBe("node");
+    expect(repo.primaryLanguage).toBe("javascript");
     expect(repo.isDirty).toBe(true);
     expect(repo.todoCount).toBe(1);
+  });
+
+  test("extracts repo description, activity, tag, dependencies, and structured CLAUDE metadata", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    const repoDir = await createGitRepo(
+      sourcesDir,
+      "alpha",
+      "# Alpha\n\nPortfolio decision engine for multi-repo builders.\n"
+    );
+
+    await writeRepoFile(
+      repoDir,
+      "package.json",
+      JSON.stringify(
+        {
+          name: "alpha",
+          description: "Decision support for builders",
+          dependencies: {
+            zod: "^3.0.0"
+          },
+          devDependencies: {
+            typescript: "^5.0.0"
+          }
+        },
+        null,
+        2
+      ) + "\n"
+    );
+    await writeRepoFile(repoDir, "tsconfig.json", '{ "compilerOptions": {} }\n');
+    await writeRepoFile(
+      repoDir,
+      "CLAUDE.md",
+      ["Status: active", "Tech stack: Bun, TypeScript, HTML", "", "TODO: tighten loop"].join("\n")
+    );
+    await commitAll(repoDir, "Add scanner metadata fixtures");
+    await createTag(repoDir, "v0.1.0");
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const observedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+    const repo = observedCurrent.repos[0];
+
+    expect(repo.description).toBe("Decision support for builders");
+    expect(repo.primaryLanguage).toBe("typescript");
+    expect(repo.readmeSummary).toBe("Portfolio decision engine for multi-repo builders.");
+    expect(repo.claudeStatus).toBe("active");
+    expect(repo.claudeTechStack).toEqual(["Bun", "TypeScript", "HTML"]);
+    expect(repo.dependencies).toEqual(["typescript", "zod"]);
+    expect(repo.latestTag).toBe("v0.1.0");
+    expect(repo.commitActivity.last7d).toBeGreaterThanOrEqual(2);
+    expect(repo.commitActivity.last30d).toBeGreaterThanOrEqual(repo.commitActivity.last7d);
+    expect(repo.commitActivity.last90d).toBeGreaterThanOrEqual(repo.commitActivity.last30d);
+  });
+
+  test("extracts dependencies and primary language across common manifest ecosystems", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+
+    const pythonRepo = await createGitRepo(sourcesDir, "python-app", "# Python App\n");
+    await writeRepoFile(
+      pythonRepo,
+      "pyproject.toml",
+      [
+        "[project]",
+        'dependencies = [',
+        '  "fastapi>=0.100",',
+        '  "uvicorn>=0.30"',
+        "]"
+      ].join("\n")
+    );
+    await commitAll(pythonRepo, "Add python manifest");
+
+    const rustRepo = await createGitRepo(sourcesDir, "rust-core", "# Rust Core\n");
+    await writeRepoFile(
+      rustRepo,
+      "Cargo.toml",
+      [
+        "[package]",
+        'name = "rust-core"',
+        'version = "0.1.0"',
+        "",
+        "[dependencies]",
+        'serde = "1"',
+        'tokio = { version = "1" }'
+      ].join("\n")
+    );
+    await commitAll(rustRepo, "Add cargo manifest");
+
+    const goRepo = await createGitRepo(sourcesDir, "go-worker", "# Go Worker\n");
+    await writeRepoFile(
+      goRepo,
+      "go.mod",
+      [
+        "module example.com/go-worker",
+        "",
+        "go 1.22",
+        "",
+        "require (",
+        "  github.com/gin-gonic/gin v1.10.0",
+        "  golang.org/x/sync v0.7.0",
+        ")"
+      ].join("\n")
+    );
+    await commitAll(goRepo, "Add go manifest");
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const observedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+
+    const python = observedCurrent.repos.find((repo: { name: string }) => repo.name === "python-app");
+    const rust = observedCurrent.repos.find((repo: { name: string }) => repo.name === "rust-core");
+    const go = observedCurrent.repos.find((repo: { name: string }) => repo.name === "go-worker");
+
+    expect(python.primaryLanguage).toBe("python");
+    expect(python.dependencies).toEqual(["fastapi", "uvicorn"]);
+    expect(rust.primaryLanguage).toBe("rust");
+    expect(rust.dependencies).toEqual(["serde", "tokio"]);
+    expect(go.primaryLanguage).toBe("go");
+    expect(go.dependencies).toEqual(["github.com/gin-gonic/gin", "golang.org/x/sync"]);
   });
 
   test("does not count prose mentions of TODO and FIXME as structured task markers", async () => {
