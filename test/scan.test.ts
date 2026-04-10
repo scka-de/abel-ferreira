@@ -101,6 +101,9 @@ describe("scan command", () => {
     ]);
     expect(observedCurrent.repos[0].description).toBe("TODO: ship");
     expect(observedCurrent.repos[0].commitActivity.last30d).toBeGreaterThanOrEqual(1);
+    expect(observedCurrent.repos[0].workflowCount).toBe(0);
+    expect(observedCurrent.repos[0].workflowNames).toEqual([]);
+    expect(observedCurrent.repos[0].workflowSignals).toEqual([]);
     expect(observedCurrent.repos[0].todoCount).toBe(1);
     expect(observedCurrent.repos[0].root).toBe("alpha");
   });
@@ -232,7 +235,17 @@ describe("scan command", () => {
     const repoDir = await createGitRepo(
       sourcesDir,
       "alpha",
-      "# Alpha\n\nPortfolio decision engine for multi-repo builders.\n"
+      [
+        "# Alpha",
+        "",
+        "Portfolio decision engine for multi-repo builders.",
+        "",
+        "Status: warming",
+        "",
+        "## Current Focus",
+        "",
+        "Keep the recommendation engine trustworthy."
+      ].join("\n")
     );
 
     await writeRepoFile(
@@ -254,10 +267,30 @@ describe("scan command", () => {
       ) + "\n"
     );
     await writeRepoFile(repoDir, "tsconfig.json", '{ "compilerOptions": {} }\n');
+    await mkdir(join(repoDir, ".github", "workflows"), { recursive: true });
+    await writeRepoFile(
+      repoDir,
+      ".github/workflows/ci.yml",
+      ["name: ci", "on: push", "jobs:", "  test:", "    runs-on: ubuntu-latest"].join("\n")
+    );
+    await writeRepoFile(
+      repoDir,
+      ".github/workflows/release.yml",
+      ["name: release", "on: workflow_dispatch", "jobs:", "  publish:", "    runs-on: ubuntu-latest"].join("\n")
+    );
     await writeRepoFile(
       repoDir,
       "CLAUDE.md",
-      ["Status: active", "Tech stack: Bun, TypeScript, HTML", "", "TODO: tighten loop"].join("\n")
+      [
+        "# Claude Notes",
+        "",
+        "Decision repo for portfolio-level prioritization.",
+        "",
+        "Status: active",
+        "Tech stack: Bun, TypeScript, HTML",
+        "",
+        "TODO: tighten loop"
+      ].join("\n")
     );
     await commitAll(repoDir, "Add scanner metadata fixtures");
     await createTag(repoDir, "v0.1.0");
@@ -271,12 +304,20 @@ describe("scan command", () => {
     const repo = observedCurrent.repos[0];
 
     expect(repo.description).toBe("Decision support for builders");
+    expect(repo.manifestVersion).toBeNull();
     expect(repo.primaryLanguage).toBe("typescript");
     expect(repo.readmeSummary).toBe("Portfolio decision engine for multi-repo builders.");
+    expect(repo.readmeHeadings).toEqual(["Current Focus"]);
+    expect(repo.readmeStatus).toBe("warming");
+    expect(repo.claudeSummary).toBe("Decision repo for portfolio-level prioritization.");
     expect(repo.claudeStatus).toBe("active");
     expect(repo.claudeTechStack).toEqual(["Bun", "TypeScript", "HTML"]);
     expect(repo.dependencies).toEqual(["typescript", "zod"]);
     expect(repo.latestTag).toBe("v0.1.0");
+    expect(repo.hasGitHubWorkflows).toBe(true);
+    expect(repo.workflowCount).toBe(2);
+    expect(repo.workflowNames).toEqual(["ci", "release"]);
+    expect(repo.workflowSignals).toEqual(["ci", "release"]);
     expect(repo.commitActivity.last7d).toBeGreaterThanOrEqual(2);
     expect(repo.commitActivity.last30d).toBeGreaterThanOrEqual(repo.commitActivity.last7d);
     expect(repo.commitActivity.last90d).toBeGreaterThanOrEqual(repo.commitActivity.last30d);
@@ -298,6 +339,7 @@ describe("scan command", () => {
       "pyproject.toml",
       [
         "[project]",
+        'version = "0.3.0"',
         'dependencies = [',
         '  "fastapi>=0.100",',
         '  "uvicorn>=0.30"',
@@ -351,11 +393,43 @@ describe("scan command", () => {
     const go = observedCurrent.repos.find((repo: { name: string }) => repo.name === "go-worker");
 
     expect(python.primaryLanguage).toBe("python");
+    expect(python.manifestVersion).toBe("0.3.0");
     expect(python.dependencies).toEqual(["fastapi", "uvicorn"]);
     expect(rust.primaryLanguage).toBe("rust");
+    expect(rust.manifestVersion).toBe("0.1.0");
     expect(rust.dependencies).toEqual(["serde", "tokio"]);
     expect(go.primaryLanguage).toBe("go");
+    expect(go.manifestVersion).toBe("example.com/go-worker");
     expect(go.dependencies).toEqual(["github.com/gin-gonic/gin", "golang.org/x/sync"]);
+  });
+
+  test("classifies workflow intent from local workflow filenames", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-scan-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    const repoDir = await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+
+    await mkdir(join(repoDir, ".github", "workflows"), { recursive: true });
+    await writeRepoFile(repoDir, ".github/workflows/test-and-lint.yml", "name: test-and-lint\n");
+    await writeRepoFile(repoDir, ".github/workflows/deploy-pages.yml", "name: deploy-pages\n");
+    await writeRepoFile(repoDir, ".github/workflows/publish-release.yml", "name: publish-release\n");
+    await commitAll(repoDir, "Add workflows");
+
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const observedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+    const repo = observedCurrent.repos[0];
+
+    expect(repo.workflowCount).toBe(3);
+    expect(repo.workflowSignals).toEqual(["ci", "deploy", "lint", "release"]);
   });
 
   test("does not count prose mentions of TODO and FIXME as structured task markers", async () => {

@@ -56,6 +56,7 @@ export interface ObservedRepo {
   name: string;
   root: string;
   description: string | null;
+  manifestVersion: string | null;
   lastCommitAt: string | null;
   commitActivity: {
     last7d: number;
@@ -65,9 +66,16 @@ export interface ObservedRepo {
   latestTag: string | null;
   branchCount: number;
   isDirty: boolean;
+  hasGitHubWorkflows: boolean;
+  workflowCount: number;
+  workflowNames: string[];
+  workflowSignals: string[];
   hasReadme: boolean;
   hasClaude: boolean;
   readmeSummary: string | null;
+  readmeHeadings: string[];
+  readmeStatus: string | null;
+  claudeSummary: string | null;
   claudeStatus: string | null;
   claudeTechStack: string[];
   dependencies: string[];
