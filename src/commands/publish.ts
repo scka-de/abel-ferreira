@@ -8,6 +8,36 @@ import { isGhAvailable, isGhAuthenticated, ghNotConfiguredMessage } from "../lib
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * Push the contents of siteDir as a commit to the remote gh-pages branch.
+ * Uses `git commit-tree` to create an orphan-style commit from the subtree
+ * and force-pushes it to origin/gh-pages — no external tools required.
+ */
+async function deployToGhPages(repoDir: string, siteDir: string): Promise<void> {
+  // Resolve the tree object for HEAD:<siteDir>
+  const { stdout: treeRef } = await execFileAsync("git", [
+    "-C", repoDir,
+    "rev-parse", `HEAD:${siteDir}`
+  ]);
+  const treeHash = treeRef.trim();
+
+  // Create a standalone commit from that tree
+  const { stdout: commitRef } = await execFileAsync("git", [
+    "-C", repoDir,
+    "-c", "commit.gpgsign=false",
+    "commit-tree",
+    treeHash,
+    "-m", "chore: deploy gh-pages"
+  ]);
+  const commitHash = commitRef.trim();
+
+  // Force-push the new commit to gh-pages
+  await execFileAsync("git", [
+    "-C", repoDir,
+    "push", "origin", `${commitHash}:refs/heads/gh-pages`, "--force"
+  ]);
+}
+
 export const publishCommand: CommandDefinition = {
   name: "publish",
   description: "Generate the static dashboard and optionally deploy to GitHub Pages.",
@@ -17,8 +47,17 @@ export const publishCommand: CommandDefinition = {
     const filteredArgs = context.args.filter((a) => a !== "--remote");
     const requestedDir = filteredArgs[0] ? resolve(context.cwd, filteredArgs[0]) : context.cwd;
 
+    // Fix 10: if an explicit directory was provided but has no config, return a clear error
+    if (filteredArgs[0] && !(await hasDecisionRepoConfig(requestedDir))) {
+      return {
+        ok: false,
+        summary: `The directory '${filteredArgs[0]}' is not a decision repo (no abel-ferreira.config.json found).`,
+        nextStep: "Run `abel-ferreira init <dir>` to initialise a decision repo, or omit the path to use the current directory."
+      };
+    }
+
     try {
-      const decisionRepoDir = (await hasDecisionRepoConfig(requestedDir)) ? requestedDir : context.cwd;
+      const decisionRepoDir = requestedDir;
       const config = await readDecisionRepoConfig(decisionRepoDir);
       const data = await readDashboardData(decisionRepoDir, config);
       const html = renderDashboardHtml(data);
@@ -34,7 +73,7 @@ export const publishCommand: CommandDefinition = {
         };
       }
 
-      // --remote: check gh availability
+      // --remote: check gh availability (only needed for authentication guard)
       const ghAvailable = await isGhAvailable();
       const ghAuthed = ghAvailable ? await isGhAuthenticated() : false;
 
@@ -46,11 +85,9 @@ export const publishCommand: CommandDefinition = {
         };
       }
 
-      // Deploy to GitHub Pages
+      // Deploy to GitHub Pages via git push to gh-pages branch
       try {
-        await execFileAsync("gh", ["pages", "deploy", config.paths.siteDir, "--no-prompt"], {
-          cwd: decisionRepoDir
-        });
+        await deployToGhPages(decisionRepoDir, config.paths.siteDir);
       } catch (deployError) {
         const msg = deployError instanceof Error ? deployError.message : "unknown error";
         return {

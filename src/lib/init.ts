@@ -54,14 +54,11 @@ async function hasGitRepo(dir: string): Promise<boolean> {
   }
 }
 
-async function tryConfigureGitIdentity(dir: string): Promise<void> {
-  // Configure a fallback identity only if none is set globally, to avoid test failures
-  try {
-    await execFileAsync("git", ["-C", dir, "config", "user.email", "abel-ferreira@localhost"]);
-    await execFileAsync("git", ["-C", dir, "config", "user.name", "abel-ferreira"]);
-  } catch {
-    // Ignore — global config may already be set
-  }
+/** Warning message set when the initial commit is skipped due to an error. */
+let _initCommitWarning: string | undefined;
+
+export function getInitCommitWarning(): string | undefined {
+  return _initCommitWarning;
 }
 
 export async function createDecisionRepo(
@@ -121,9 +118,22 @@ export async function createDecisionRepo(
   if (!alreadyHasGit) {
     await execFileAsync("git", ["init", resolvedDir]);
   }
-  await tryConfigureGitIdentity(resolvedDir);
   await execFileAsync("git", ["-C", resolvedDir, "add", "."]);
-  await execFileAsync("git", ["-C", resolvedDir, "commit", "-m", "chore: abel-ferreira init scaffold"]);
+  _initCommitWarning = undefined;
+  try {
+    await execFileAsync("git", [
+      "-C", resolvedDir,
+      "-c", "commit.gpgsign=false",
+      "-c", "user.email=abel-ferreira@users.noreply.github.com",
+      "-c", "user.name=abel-ferreira",
+      "commit",
+      "-m", "chore: init decision repo"
+    ]);
+  } catch (commitError) {
+    // Scaffold already created — commit failure is non-fatal.
+    const msg = commitError instanceof Error ? commitError.message : String(commitError);
+    _initCommitWarning = `Initial commit failed: ${msg}. You can commit manually with: git -C ${resolvedDir} commit -m "chore: init decision repo"`;
+  }
 
   return resolvedDir;
 }

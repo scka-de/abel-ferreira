@@ -115,18 +115,21 @@ describe("publish command", () => {
     // Build locally first so site/ exists
     await publishCommand.run({ cwd: decisionRepoDir, args: [] });
 
-    // Now try with --remote; gh likely not configured in CI/test env
-    const result = await publishCommand.run({
-      cwd: decisionRepoDir,
-      args: ["--remote"]
-    });
-
-    // Whether gh is available or not, result should be informative
-    expect(result.summary).toBeTruthy();
-
-    // If gh is not available/authenticated, it must be a clear message
-    if (!result.ok) {
-      expect(result.summary.toLowerCase()).toMatch(/github cli|gh |not configured/i);
+    // Make gh unavailable by replacing PATH with a directory that has no gh binary
+    const originalPath = process.env.PATH;
+    process.env.PATH = "/nonexistent";
+    let result;
+    try {
+      result = await publishCommand.run({
+        cwd: decisionRepoDir,
+        args: ["--remote"]
+      });
+    } finally {
+      process.env.PATH = originalPath;
     }
+
+    // gh is not available — should return an informative failure
+    expect(result.ok).toBe(false);
+    expect(result.summary.toLowerCase()).toMatch(/github cli|gh |not configured/i);
   });
 });

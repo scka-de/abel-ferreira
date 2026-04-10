@@ -187,21 +187,22 @@ describe("task command", () => {
 
     const { decisionRepoDir, proposalId } = await setupDecisionRepo(baseDir);
 
-    // We test by passing --remote and relying on the gh check
-    // If gh is not installed/authenticated the message should be informative
-    const result = await taskCommand.run({
-      cwd: decisionRepoDir,
-      args: [proposalId, "--accept", "--remote"],
-      // Override gh availability for deterministic testing via env
-      env: { PATH: "/nonexistent-path-for-test" }
-    } as Parameters<typeof taskCommand.run>[0]);
-
-    // Either ok or not ok, but should have a message about gh
-    expect(result.summary).toBeTruthy();
-    // When gh is not available, the message should mention GitHub CLI or gh
-    if (!result.ok) {
-      expect(result.summary.toLowerCase()).toMatch(/github cli|gh |not configured/i);
+    // Make gh unavailable by replacing PATH with a directory that has no gh binary
+    const originalPath = process.env.PATH;
+    process.env.PATH = "/nonexistent";
+    let result;
+    try {
+      result = await taskCommand.run({
+        cwd: decisionRepoDir,
+        args: [proposalId, "--accept", "--remote"]
+      });
+    } finally {
+      process.env.PATH = originalPath;
     }
+
+    // gh is not available — should return an informative failure
+    expect(result.ok).toBe(false);
+    expect(result.summary.toLowerCase()).toMatch(/github cli|gh |not configured/i);
   });
 
   test("no flag returns a clear error", async () => {

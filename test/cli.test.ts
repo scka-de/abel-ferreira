@@ -21,6 +21,14 @@ describe("command registry", () => {
   test("looks up known commands", () => {
     expect(getCommand("decide")?.description).toContain("Rank projects");
   });
+
+  test("approve alias resolves to a command", () => {
+    expect(getCommand("approve")).toBeDefined();
+  });
+
+  test("build alias resolves to a command", () => {
+    expect(getCommand("build")).toBeDefined();
+  });
 });
 
 describe("help output", () => {

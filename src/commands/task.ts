@@ -1,5 +1,5 @@
 import type { CommandDefinition, ProposalState } from "../contracts/types.ts";
-import { hasDecisionRepoConfig, readDecisionRepoConfig } from "../lib/config.ts";
+import { readDecisionRepoConfig } from "../lib/config.ts";
 import {
   applyProposalDecision,
   persistApprovedState,
@@ -37,17 +37,17 @@ export const taskCommand: CommandDefinition = {
     const hasRemote = context.args.includes("--remote");
 
     // Determine the decision
-    let decision: string | undefined;
+    let decision: ProposalState | undefined;
     let expiresAt: string | undefined;
 
     if (hasAccept) {
-      decision = "accepted";
+      decision = "accepted" as ProposalState;
     } else if (hasDismiss) {
-      decision = "dismissed";
+      decision = "dismissed" as ProposalState;
     } else if (hasComplete) {
-      decision = "completed";
+      decision = "completed" as ProposalState;
     } else if (hasPostpone) {
-      decision = "postponed";
+      decision = "postponed" as ProposalState;
       expiresAt = postponeDate;
     }
 
@@ -68,11 +68,11 @@ export const taskCommand: CommandDefinition = {
     }
 
     try {
-      const decisionRepoDir = (await hasDecisionRepoConfig(context.cwd)) ? context.cwd : context.cwd;
+      const decisionRepoDir = context.cwd;
       const config = await readDecisionRepoConfig(decisionRepoDir);
       const derived = await readDerivedState(decisionRepoDir, config);
       const approved = await readApprovedState(decisionRepoDir, config);
-      const nextApproved = applyProposalDecision(approved, derived, proposalId, decision as ProposalState, {
+      const nextApproved = applyProposalDecision(approved, derived, proposalId, decision, {
         expiresAt
       });
       const snapshotPath = await persistApprovedState(decisionRepoDir, config, nextApproved);

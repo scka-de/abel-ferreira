@@ -14,7 +14,9 @@ export async function isGhAvailable(): Promise<boolean> {
 
 export async function isGhAuthenticated(): Promise<boolean> {
   try {
-    await execFileAsync("gh", ["auth", "status"]);
+    await execFileAsync("gh", ["auth", "status", "--hostname", "github.com"], {
+      maxBuffer: 1024 * 64
+    });
     return true;
   } catch {
     return false;

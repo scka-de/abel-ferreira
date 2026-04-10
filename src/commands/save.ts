@@ -29,8 +29,8 @@ export const saveCommand: CommandDefinition = {
         };
       }
 
-      // Stage state/ and snapshots/
-      await execFileAsync("git", ["-C", cwd, "add", "state/", "snapshots/"]);
+      // Stage state/ and snapshots/ — use --ignore-errors so missing dirs don't abort
+      await execFileAsync("git", ["-C", cwd, "add", "--ignore-errors", "state/", "snapshots/"]);
 
       // Commit
       const timestamp = new Date().toISOString();
@@ -45,10 +45,21 @@ export const saveCommand: CommandDefinition = {
         await execFileAsync("git", ["-C", cwd, "push"]);
       } catch (pushError) {
         const msg = pushError instanceof Error ? pushError.message : "unknown error";
+        const isNoUpstream =
+          msg.includes("no upstream") ||
+          msg.includes("no such remote") ||
+          msg.includes("does not have an upstream");
+        if (isNoUpstream) {
+          return {
+            ok: false,
+            summary: "✗ Could not push: no remote configured. Run `git remote add origin <url>` first.",
+            nextStep: "Add a remote with `git remote add origin <url>` and push manually."
+          };
+        }
         return {
           ok: false,
-          summary: `Snapshot committed but push failed — no remote configured or push rejected: ${msg}`,
-          nextStep: "Add a remote with `git remote add origin <url>` and push manually."
+          summary: `Snapshot committed but push failed: ${msg}`,
+          nextStep: "Check your remote configuration and try again."
         };
       }
 
