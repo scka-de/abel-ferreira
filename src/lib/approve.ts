@@ -7,9 +7,11 @@ import type {
   DerivedStateSnapshot,
   ProposalState
 } from "../contracts/types.ts";
+import { isActiveState, isTerminalState, normalizeProposalRecord } from "./proposal.ts";
 
 const DECISION_STATES: readonly ProposalState[] = [
   "accepted",
+  "completed",
   "dismissed",
   "postponed",
   "outdated",
@@ -52,7 +54,9 @@ export function normalizeApprovedState(
     version: 1,
     generatedAt: parsed.generatedAt ?? new Date(0).toISOString(),
     proposalCount: parsed.proposals.length,
-    proposals: parsed.proposals as ApprovedProposalRecord[]
+    proposals: parsed.proposals.map((record) =>
+      normalizeProposalRecord(record as Partial<ApprovedProposalRecord>)
+    )
   };
 }
 
@@ -60,7 +64,8 @@ export function applyProposalDecision(
   current: ApprovedStateSnapshot,
   derived: DerivedStateSnapshot,
   proposalId: string,
-  state: ProposalState
+  state: ProposalState,
+  options: { expiresAt?: string } = {}
 ): ApprovedStateSnapshot {
   const recommendation = derived.recommendations.find((entry) => entry.proposalId === proposalId);
 
@@ -69,17 +74,32 @@ export function applyProposalDecision(
   }
 
   const now = new Date().toISOString();
+  const existing = current.proposals.find((entry) => entry.proposalId === proposalId);
+
+  // Guard: cannot re-accept an already-open proposal without completing it first
+  if (state === "accepted" && existing && isActiveState(existing.state)) {
+    throw new Error(
+      `Proposal ${proposalId} is already ${existing.state}. Complete or dismiss it before re-accepting.`
+    );
+  }
+
+  const isTerminal = isTerminalState(state);
+
   const record: ApprovedProposalRecord = {
     proposalId,
     repoId: recommendation.repoId,
     repoName: recommendation.repoName,
     title: recommendation.proposalTitle,
+    proposalClass: recommendation.proposalClass,
     state,
     decidedAt: now,
-    rationale: recommendation.summary
+    rationale: recommendation.summary,
+    expiresAt: state === "postponed" ? options.expiresAt : undefined,
+    completedAt: isTerminal ? now : undefined,
+    supersededBy: undefined
   };
 
-  const proposals = [
+  const nextProposals = [
     ...current.proposals.filter((entry) => entry.proposalId !== proposalId),
     record
   ].sort((left, right) => left.repoName.localeCompare(right.repoName));
@@ -87,8 +107,8 @@ export function applyProposalDecision(
   return {
     version: 1,
     generatedAt: now,
-    proposalCount: proposals.length,
-    proposals
+    proposalCount: nextProposals.length,
+    proposals: nextProposals
   };
 }
 

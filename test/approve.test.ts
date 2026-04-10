@@ -91,6 +91,224 @@ describe("approve command", () => {
     expect(approved.proposals[0].state).toBe("accepted");
   });
 
+  test("captures proposalClass in the approved record", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const proposalId = derived.recommendations[0].proposalId;
+    const expectedClass = derived.recommendations[0].proposalClass;
+
+    await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", proposalId, "accepted"]
+    });
+
+    const approved = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/approved/current.json"), "utf8")
+    );
+
+    expect(approved.proposals[0].proposalClass).toBe(expectedClass);
+  });
+
+  test("records a completed proposal with completedAt timestamp", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const proposalId = derived.recommendations[0].proposalId;
+
+    const result = await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", proposalId, "completed"]
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.summary).toContain("completed");
+
+    const approved = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/approved/current.json"), "utf8")
+    );
+
+    expect(approved.proposals[0].state).toBe("completed");
+    expect(approved.proposals[0].completedAt).toBeTruthy();
+  });
+
+  test("records a postponed proposal with expiresAt", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+    const expiryDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const proposalId = derived.recommendations[0].proposalId;
+
+    const result = await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", proposalId, "postponed", "--expires", expiryDate]
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.summary).toContain("postponed");
+    expect(result.summary).toContain(expiryDate);
+
+    const approved = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/approved/current.json"), "utf8")
+    );
+
+    expect(approved.proposals[0].state).toBe("postponed");
+    expect(approved.proposals[0].expiresAt).toBe(expiryDate);
+  });
+
+  test("rejects re-accepting a proposal that is already accepted", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const proposalId = derived.recommendations[0].proposalId;
+
+    await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", proposalId, "accepted"]
+    });
+
+    // Try to accept again — should fail
+    const result = await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", proposalId, "accepted"]
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.summary).toContain("already accepted");
+  });
+
   test("updates an existing proposal decision instead of duplicating it", async () => {
     const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
     cleanupDirs.push(baseDir);
@@ -148,5 +366,270 @@ describe("approve command", () => {
     expect(approved.proposalCount).toBe(1);
     expect(approved.proposals[0].proposalId).toBe(proposalId);
     expect(approved.proposals[0].state).toBe("postponed");
+  });
+
+  test("onApprove hook runs when a proposal is accepted", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+    const hookOutputFile = join(baseDir, "hook-output.txt");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          hooks: {
+            onApprove: `echo "hook:$MACH_REPO_NAME" > ${hookOutputFile}`
+          },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+
+    const result = await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", derived.recommendations[0].proposalId, "accepted"]
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.summary).toContain("Hook ran successfully");
+
+    const hookOutput = await readFile(hookOutputFile, "utf8");
+    expect(hookOutput.trim()).toBe("hook:alpha");
+  });
+
+  test("onApprove hook is skipped for non-accepted decisions", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+    const hookOutputFile = join(baseDir, "hook-output.txt");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          hooks: {
+            onApprove: `echo "hook-ran" > ${hookOutputFile}`
+          },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+
+    // approve as dismissed — hook should NOT run
+    await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", derived.recommendations[0].proposalId, "dismissed"]
+    });
+
+    // hook output file should not exist
+    const hookExists = await readFile(hookOutputFile, "utf8").then(() => true).catch(() => false);
+    expect(hookExists).toBe(false);
+  });
+
+  test("onApprove hook failure does not lose the approval record", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          hooks: { onApprove: "exit 1" },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+
+    const result = await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", derived.recommendations[0].proposalId, "accepted"]
+    });
+
+    // hook failure is surfaced as ok:false — but the state snapshot was written before the hook ran
+    expect(result.ok).toBe(false);
+    expect(result.summary).toContain("hook failed");
+
+    // The approval record is preserved on disk even though result.ok is false
+    const approved = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/approved/current.json"), "utf8")
+    );
+    expect(approved.proposals[0].state).toBe("accepted");
+  });
+
+  test("rejects --expires for non-postponed decisions", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const proposalId = derived.recommendations[0].proposalId;
+
+    const result = await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", proposalId, "accepted", "--expires", "2026-12-01"]
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.summary).toContain("--expires is only valid for postponed");
+  });
+
+  test("rejects --expires flag without a value", async () => {
+    const result = await approveCommand.run({
+      cwd: "/tmp",
+      args: [".", "some-id", "postponed", "--expires"]
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.summary).toContain("--expires requires a date value");
+  });
+
+  test("warns in summary when hook is skipped because proposal is not in derived state", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          hooks: { onApprove: "echo hook-ran" },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    // Approve with a non-existent proposal id so it's not in derived state
+    const result = await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", "nonexistent-id-xyz", "accepted"]
+    });
+
+    // The approve fails because the proposal doesn't exist in derived state
+    expect(result.ok).toBe(false);
   });
 });

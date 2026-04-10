@@ -1,11 +1,13 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
+  ApprovedProposalRecord,
   ApprovedStateSnapshot,
   DecisionRepoConfig,
   DerivedStateSnapshot,
   ObservedStateSnapshot
 } from "../contracts/types.ts";
+import { classifyProposalBucket } from "./proposal.ts";
 import { normalizeApprovedState } from "./approve.ts";
 
 interface DashboardData {
@@ -20,6 +22,8 @@ interface TimelineEntry {
   observedRepoCount: number | null;
   recommendationCount: number | null;
   approvedProposalCount: number | null;
+  openProposalCount: number | null;
+  closedProposalCount: number | null;
   topFocus: string | null;
   deltas: string[];
 }
@@ -29,6 +33,8 @@ interface PartialTimelineRecord {
   observedRepoCount: number | null;
   recommendationCount: number | null;
   approvedProposalCount: number | null;
+  openProposalCount: number | null;
+  closedProposalCount: number | null;
   topFocus: string | null;
 }
 
@@ -78,6 +84,20 @@ function formatTimestamp(isoDate: string): string {
   return date.toISOString().replace(".000Z", "Z");
 }
 
+function formatDate(isoDate: string | undefined): string {
+  if (!isoDate) {
+    return "—";
+  }
+
+  const date = new Date(isoDate);
+
+  if (Number.isNaN(date.getTime())) {
+    return isoDate;
+  }
+
+  return date.toISOString().slice(0, 10);
+}
+
 async function listSnapshotFiles(path: string): Promise<string[]> {
   try {
     return (await readdir(path))
@@ -86,6 +106,26 @@ async function listSnapshotFiles(path: string): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+function computeProposalBucketCounts(proposals: ApprovedProposalRecord[]): {
+  open: number;
+  closed: number;
+} {
+  let open = 0;
+  let closed = 0;
+
+  for (const proposal of proposals) {
+    const bucket = classifyProposalBucket(proposal.state);
+
+    if (bucket === "open") {
+      open += 1;
+    } else if (bucket === "closed") {
+      closed += 1;
+    }
+  }
+
+  return { open, closed };
 }
 
 async function readTimeline(
@@ -111,6 +151,8 @@ async function readTimeline(
           observedRepoCount: observed.repoCount,
           recommendationCount: null,
           approvedProposalCount: null,
+          openProposalCount: null,
+          closedProposalCount: null,
           topFocus: null
         } satisfies PartialTimelineRecord;
       }),
@@ -122,6 +164,8 @@ async function readTimeline(
           observedRepoCount: null,
           recommendationCount: derived.recommendationCount,
           approvedProposalCount: null,
+          openProposalCount: null,
+          closedProposalCount: null,
           topFocus: derived.recommendations[0]?.repoName ?? null
         } satisfies PartialTimelineRecord;
       }),
@@ -129,12 +173,15 @@ async function readTimeline(
         const approved = normalizeApprovedState(
           await readJsonFile<Partial<ApprovedStateSnapshot>>(join(snapshotsRoot, "approved", fileName))
         );
+        const { open, closed } = computeProposalBucketCounts(approved.proposals);
 
         return {
           generatedAt: approved.generatedAt,
           observedRepoCount: null,
           recommendationCount: null,
           approvedProposalCount: approved.proposalCount,
+          openProposalCount: open,
+          closedProposalCount: closed,
           topFocus: null
         } satisfies PartialTimelineRecord;
       })
@@ -194,6 +241,8 @@ function mergeTimelineRecords(
     observedRepoCount: current.observedRepoCount ?? next.observedRepoCount,
     recommendationCount: current.recommendationCount ?? next.recommendationCount,
     approvedProposalCount: current.approvedProposalCount ?? next.approvedProposalCount,
+    openProposalCount: current.openProposalCount ?? next.openProposalCount,
+    closedProposalCount: current.closedProposalCount ?? next.closedProposalCount,
     topFocus: current.topFocus ?? next.topFocus
   };
 }
@@ -246,6 +295,7 @@ function createTimelineDeltas(
     index,
     (entry) => entry.approvedProposalCount
   );
+  const previousOpenProposalCount = findPreviousValue(entries, index, (entry) => entry.openProposalCount);
 
   const deltas = [
     current.topFocus !== null && current.topFocus !== previousTopFocus
@@ -253,10 +303,95 @@ function createTimelineDeltas(
       : null,
     formatCountDelta("repos", current.observedRepoCount, previousObservedRepoCount ?? 0),
     formatCountDelta("recommendations", current.recommendationCount, previousRecommendationCount ?? 0),
-    formatCountDelta("approved", current.approvedProposalCount, previousApprovedProposalCount ?? 0)
+    formatCountDelta("approved", current.approvedProposalCount, previousApprovedProposalCount ?? 0),
+    formatCountDelta("open proposals", current.openProposalCount, previousOpenProposalCount ?? 0)
   ].filter((value): value is string => Boolean(value));
 
   return deltas.length > 0 ? deltas : ["no material change captured"];
+}
+
+const EVIDENCE_GROUPS: Record<string, string> = {
+  decision_state: "Decision",
+  activation: "Decision",
+  value: "Decision",
+  readiness: "Decision",
+  momentum: "Decision",
+  manual_priority: "Config",
+  strategic_value: "Config",
+  expected_upside: "Config",
+  risk_if_ignored: "Config",
+  resume_cost: "Config",
+  next_task_known: "Config",
+  deadline: "Config",
+  blocked: "Config",
+  project_role: "Config",
+  focus_hold: "Config",
+  working_tree: "Repo state",
+  fixme_count: "Repo state",
+  todo_count: "Repo state",
+  last_commit: "Repo state",
+  staleness: "Repo state",
+  branch_drift: "Repo state",
+  project_type: "Repo state",
+  primary_language: "Repo state",
+  commit_activity: "Repo state",
+  workflow_signals: "Signals",
+  readme_status: "Signals",
+  claude_status: "Signals",
+  manifest_version: "Signals",
+  latest_tag: "Signals",
+  dep_boost: "Dependencies",
+  dep_penalty: "Dependencies"
+};
+
+function groupEvidenceItems(
+  items: DerivedStateSnapshot["recommendations"][number]["evidence"]["items"]
+): string {
+  const groups = new Map<string, typeof items>();
+
+  for (const item of items) {
+    const group = EVIDENCE_GROUPS[item.type] ?? "Other";
+    const existing = groups.get(group) ?? [];
+    existing.push(item);
+    groups.set(group, existing);
+  }
+
+  return Array.from(groups.entries())
+    .map(
+      ([group, groupItems]) => `
+      <li class="evidence-group">
+        <span class="evidence-group-label">${escapeHtml(group)}</span>
+        <ul class="evidence-inner">
+          ${groupItems
+            .map(
+              (item) =>
+                `<li><span class="evidence-key">${escapeHtml(item.type)}</span> <span class="evidence-val">${escapeHtml(item.value)}</span></li>`
+            )
+            .join("")}
+        </ul>
+      </li>
+    `
+    )
+    .join("");
+}
+
+function renderSuppressionBadge(
+  suppression: DerivedStateSnapshot["recommendations"][number]["suppressionStatus"]
+): string {
+  if (!suppression?.isSuppressed) {
+    return "";
+  }
+
+  const label =
+    suppression.reason === "postponed" && suppression.expiresAt
+      ? `postponed · returns ${formatDate(suppression.expiresAt)}`
+      : `${suppression.reason ?? "suppressed"} · open proposal`;
+
+  return `<span class="badge badge-suppressed">${escapeHtml(label)}</span>`;
+}
+
+function renderConfidenceBadge(level: "high" | "medium" | "low"): string {
+  return `<span class="badge badge-confidence badge-confidence-${escapeHtml(level)}">${escapeHtml(level)} confidence</span>`;
 }
 
 function renderRecommendationCards(data: DashboardData): string {
@@ -273,79 +408,86 @@ function renderRecommendationCards(data: DashboardData): string {
       const staleness = getEvidenceValue(recommendation, "staleness");
       const branchDrift = getEvidenceValue(recommendation, "branch_drift");
       const projectType = getEvidenceValue(recommendation, "project_type");
+      const isSuppressed = recommendation.suppressionStatus?.isSuppressed === true;
+      const confidence = recommendation.confidenceLevel ?? "medium";
 
       return `
-        <article class="card">
+        <article class="card${isSuppressed ? " card-suppressed" : ""}">
           <div class="card-head">
             <h3>${escapeHtml(recommendation.repoName)}</h3>
-            <span class="score">Score ${recommendation.score}</span>
+            <span class="score">focus-now</span>
           </div>
           <div class="badges">
             <span class="badge">${escapeHtml(recommendation.decisionState)}</span>
             <span class="badge badge-momentum">${escapeHtml(recommendation.momentum)}</span>
+            ${renderConfidenceBadge(confidence)}
+            ${renderSuppressionBadge(recommendation.suppressionStatus)}
             ${staleness ? `<span class="badge">${escapeHtml(staleness)}</span>` : ""}
             ${branchDrift ? `<span class="badge">${escapeHtml(branchDrift)} drift</span>` : ""}
             ${projectType ? `<span class="badge">${escapeHtml(projectType)}</span>` : ""}
           </div>
-          <p class="decision"><strong>Decision state:</strong> ${escapeHtml(recommendation.decisionState)}</p>
-          <p class="decision"><strong>Proposal class:</strong> ${escapeHtml(recommendation.proposalClass)}</p>
-          <p class="decision"><strong>Comparison wins:</strong> ${recommendation.comparisonWins}</p>
-          ${
-            recommendation.beatsOn.length > 0
-              ? `<p class="decision"><strong>Beats on:</strong> ${escapeHtml(recommendation.beatsOn.join(", "))}</p>`
-              : ""
-          }
-          <p class="momentum"><strong>Momentum:</strong> ${escapeHtml(recommendation.momentum)}</p>
-          <p class="summary">${escapeHtml(recommendation.summary)}</p>
-          <p class="summary"><strong>Why now:</strong> ${escapeHtml(recommendation.whyNow.join(" · "))}</p>
-          ${
-            recommendation.beats.length > 0
-              ? `<p class="summary"><strong>Beats:</strong> ${escapeHtml(recommendation.beats.join(" · "))}</p>`
-              : ""
-          }
-          ${
-            recommendation.whyNotNow.length > 0
-              ? `<p class="summary"><strong>Why not now:</strong> ${escapeHtml(recommendation.whyNotNow.join(" · "))}</p>`
-              : ""
-          }
-          ${
-            recommendation.losesTo.length > 0
-              ? `<p class="summary"><strong>Loses to:</strong> ${escapeHtml(recommendation.losesTo.join(" · "))}</p>`
-              : ""
-          }
-          <p class="proposal"><strong>Proposed task:</strong> ${escapeHtml(recommendation.proposalTitle)}</p>
-          <p class="decision"><strong>Status:</strong> ${escapeHtml(decision?.state ?? "suggested")}</p>
-          <ul class="evidence">
-            ${recommendation.evidence.items
-              .map(
-                (item) =>
-                  `<li><strong>${escapeHtml(item.type)}:</strong> ${escapeHtml(item.value)}</li>`
-              )
-              .join("")}
-          </ul>
+          <div class="card-body">
+            <p><strong>Proposal class:</strong> ${escapeHtml(recommendation.proposalClass)}</p>
+            <p><strong>Wins:</strong> ${recommendation.comparisonWins}${recommendation.beatsOn.length > 0 ? ` · beats on ${escapeHtml(recommendation.beatsOn.join(", "))}` : ""}</p>
+            <p><strong>Why now:</strong> ${escapeHtml(recommendation.whyNow.join(" · "))}</p>
+            ${
+              recommendation.whyNotNow.length > 0
+                ? `<p><strong>Why not now:</strong> ${escapeHtml(recommendation.whyNotNow.join(" · "))}</p>`
+                : ""
+            }
+            ${
+              recommendation.losesTo.length > 0
+                ? `<p><strong>Behind:</strong> ${escapeHtml(recommendation.losesTo.join(" · "))}</p>`
+                : ""
+            }
+          </div>
+          <div class="card-task">
+            ${escapeHtml(recommendation.proposalTitle)}
+            <span class="state-badge state-${escapeHtml(decision?.state ?? "suggested")}" style="margin-left:8px">${escapeHtml(decision?.state ?? "suggested")}</span>
+          </div>
+          <details class="evidence-details">
+            <summary>Evidence (${recommendation.evidence.items.length} signals)</summary>
+            <ul class="evidence">
+              ${groupEvidenceItems(recommendation.evidence.items)}
+            </ul>
+          </details>
         </article>
       `;
     })
     .join("\n");
 }
 
-function renderApprovedRows(data: DashboardData): string {
-  if (data.approved.proposals.length === 0) {
-    return '<tr><td colspan="4">No approved decisions recorded yet.</td></tr>';
+function renderProposalLifecycleSection(data: DashboardData): string {
+  const proposals = data.approved.proposals;
+
+  if (proposals.length === 0) {
+    return '<tr><td colspan="5">No approved decisions recorded yet.</td></tr>';
   }
 
-  return data.approved.proposals
-    .map(
-      (proposal) => `
-        <tr>
-          <td>${escapeHtml(proposal.repoName)}</td>
-          <td>${escapeHtml(proposal.title)}</td>
-          <td>${escapeHtml(proposal.state)}</td>
-          <td>${escapeHtml(proposal.decidedAt)}</td>
-        </tr>
-      `
-    )
-    .join("\n");
+  const open = proposals.filter((p) => classifyProposalBucket(p.state) === "open");
+  const closed = proposals.filter((p) => classifyProposalBucket(p.state) === "closed");
+
+  const renderRow = (proposal: ApprovedProposalRecord) => `
+    <tr class="proposal-${classifyProposalBucket(proposal.state)}">
+      <td>${escapeHtml(proposal.repoName)}</td>
+      <td>${escapeHtml(proposal.title)}</td>
+      <td>${escapeHtml(proposal.proposalClass)}</td>
+      <td><span class="state-badge state-${escapeHtml(proposal.state)}">${escapeHtml(proposal.state)}</span></td>
+      <td>${proposal.expiresAt ? escapeHtml(formatDate(proposal.expiresAt)) : escapeHtml(formatDate(proposal.decidedAt))}</td>
+    </tr>
+  `;
+
+  const openRows =
+    open.length > 0
+      ? `<tr class="section-header"><td colspan="5"><strong>Open (${open.length})</strong></td></tr>${open.map(renderRow).join("")}`
+      : "";
+
+  const closedRows =
+    closed.length > 0
+      ? `<tr class="section-header"><td colspan="5"><strong>Closed (${closed.length})</strong></td></tr>${closed.map(renderRow).join("")}`
+      : "";
+
+  return `${openRows}${closedRows}`;
 }
 
 function renderRepoRows(data: DashboardData): string {
@@ -358,13 +500,14 @@ function renderRepoRows(data: DashboardData): string {
       const recommendation = data.derived.recommendations.find((entry) => entry.repoId === repo.id);
       const staleness = recommendation ? getEvidenceValue(recommendation, "staleness") : null;
       const branchDrift = recommendation ? getEvidenceValue(recommendation, "branch_drift") : null;
+      const confidenceClass = recommendation?.confidenceLevel === "low" ? " confidence-low" : "";
 
       return `
-        <tr>
+        <tr class="${confidenceClass}">
           <td>${escapeHtml(repo.name)}</td>
           <td>${recommendation ? escapeHtml(recommendation.decisionState) : "—"}</td>
           <td>${recommendation ? recommendation.score : "—"}</td>
-          <td>${repo.lastCommitAt ? escapeHtml(repo.lastCommitAt) : "—"}</td>
+          <td>${repo.lastCommitAt ? escapeHtml(repo.lastCommitAt.slice(0, 10)) : "—"}</td>
           <td>${escapeHtml(staleness ?? "unknown")}</td>
           <td>${repo.branchCount}</td>
           <td>${escapeHtml(branchDrift ?? "none")}</td>
@@ -380,7 +523,7 @@ function renderRepoRows(data: DashboardData): string {
 
 function renderTimelineRows(data: DashboardData): string {
   if (data.timeline.length === 0) {
-    return '<tr><td colspan="6">No historical snapshots recorded yet.</td></tr>';
+    return '<tr><td colspan="7">No historical snapshots recorded yet.</td></tr>';
   }
 
   return data.timeline
@@ -391,7 +534,8 @@ function renderTimelineRows(data: DashboardData): string {
           <td>${entry.topFocus ? escapeHtml(entry.topFocus) : "—"}</td>
           <td>${entry.observedRepoCount ?? "—"}</td>
           <td>${entry.recommendationCount ?? "—"}</td>
-          <td>${entry.approvedProposalCount ?? "—"}</td>
+          <td>${entry.openProposalCount ?? "—"}</td>
+          <td>${entry.closedProposalCount ?? "—"}</td>
           <td>${escapeHtml(entry.deltas.join(" · "))}</td>
         </tr>
       `
@@ -399,187 +543,495 @@ function renderTimelineRows(data: DashboardData): string {
     .join("\n");
 }
 
-export function renderDashboardHtml(data: DashboardData): string {
+function renderHero(data: DashboardData): string {
+  const openProposals = data.approved.proposals.filter(
+    (p) => classifyProposalBucket(p.state) === "open" && p.state === "accepted"
+  );
+  const postponed = data.approved.proposals.filter((p) => p.state === "postponed");
+  const unsuppressedTop = data.derived.recommendations.find(
+    (r) => r.decisionState === "focus-now" && !r.suppressionStatus?.isSuppressed
+  );
   const topRecommendation = data.derived.recommendations[0];
   const alternativeReasons =
     data.derived.topFocusContext?.whyNotNext
       .map((alternative) => `${alternative.repoName}: ${alternative.summary}`)
       .join(" | ") ?? "";
+  const suppressedCount = data.derived.suppressedProposals.length;
+
+  const workingOnNow =
+    openProposals.length > 0
+      ? `<div class="hero-section">
+          <p class="section-label">Working on now</p>
+          <ul class="hero-list">
+            ${openProposals
+              .map(
+                (p) =>
+                  `<li><strong>${escapeHtml(p.repoName)}</strong> — ${escapeHtml(p.title)}</li>`
+              )
+              .join("")}
+          </ul>
+        </div>`
+      : "";
+
+  const onHold =
+    postponed.length > 0
+      ? `<div class="hero-section">
+          <p class="section-label muted">On hold</p>
+          <ul class="hero-list muted">
+            ${postponed
+              .map(
+                (p) =>
+                  `<li>${escapeHtml(p.repoName)} — returns ${escapeHtml(formatDate(p.expiresAt))}</li>`
+              )
+              .join("")}
+          </ul>
+        </div>`
+      : "";
+
+  const nextUp = unsuppressedTop
+    ? `<div class="hero-section">
+        <p class="section-label">Next up</p>
+        <p><strong>${escapeHtml(unsuppressedTop.repoName)}</strong>${unsuppressedTop.decisionState !== "focus-now" ? ` (${escapeHtml(unsuppressedTop.decisionState)})` : ""}</p>
+        <p class="muted">${escapeHtml(unsuppressedTop.proposalTitle)}</p>
+        <p class="muted"><strong>Why now:</strong> ${escapeHtml(unsuppressedTop.whyNow.join(" · "))}</p>
+        ${alternativeReasons ? `<p class="muted"><strong>Why not the next options:</strong> ${escapeHtml(alternativeReasons)}</p>` : ""}
+      </div>`
+    : topRecommendation && !unsuppressedTop
+      ? `<div class="hero-section">
+          <p class="section-label muted">All top repos have open proposals</p>
+          <p class="muted">Complete or dismiss open proposals to unlock new recommendations.</p>
+        </div>`
+      : !topRecommendation
+        ? '<p class="muted">No top recommendation available yet.</p>'
+        : "";
+
+  return `
+    ${workingOnNow}
+    ${nextUp}
+    ${onHold}
+    ${suppressedCount > 0 ? `<p class="muted suppressed-note">${suppressedCount} proposal${suppressedCount === 1 ? "" : "s"} suppressed by open decisions.</p>` : ""}
+    <div class="stats">
+      <div class="stat"><span class="muted">Observed repos</span><strong>${data.observed.repoCount}</strong></div>
+      <div class="stat"><span class="muted">Recommendations</span><strong>${data.derived.recommendationCount}</strong></div>
+      <div class="stat"><span class="muted">Open proposals</span><strong>${openProposals.length}</strong></div>
+      <div class="stat"><span class="muted">Total decisions</span><strong>${data.approved.proposalCount}</strong></div>
+    </div>
+  `;
+}
+
+export function renderDashboardHtml(data: DashboardData): string {
+  const generatedAt = data.derived.generatedAt
+    ? new Date(data.derived.generatedAt).toUTCString()
+    : "";
 
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Machiavelli Dashboard</title>
+    <title>Machiavelli — Portfolio intelligence</title>
+    <meta name="description" content="Portfolio intelligence dashboard. Ranked recommendations for where your attention should go next." />
+    <meta property="og:title" content="Machiavelli — What should I work on next?" />
+    <meta property="og:description" content="Ranked recommendations with evidence. Built by the Machiavelli decision engine." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚖️</text></svg>" />
     <style>
       :root {
         color-scheme: dark;
-        --bg: #0f1115;
-        --panel: #171a21;
-        --panel-2: #1e2430;
-        --text: #f2f4f8;
-        --muted: #aab3c5;
-        --accent: #88c0ff;
-        --border: #2f3848;
-        --success: #8bd3a8;
+        --bg: #0d1017;
+        --panel: #141820;
+        --panel-2: #1a2030;
+        --text: #eef1f7;
+        --muted: #8a96ae;
+        --accent: #7eb8ff;
+        --accent-dim: rgba(126, 184, 255, 0.12);
+        --border: #252e40;
+        --border-strong: #2e3a50;
+        --success: #7ecf9e;
+        --warning: #f0c070;
+        --danger: #e87878;
+        --radius: 18px;
+        --radius-sm: 10px;
       }
-      * { box-sizing: border-box; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
       body {
-        margin: 0;
-        font-family: ui-sans-serif, system-ui, sans-serif;
-        background: radial-gradient(circle at top, #1c2331 0%, var(--bg) 55%);
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        background: var(--bg);
         color: var(--text);
+        font-size: 14px;
+        line-height: 1.6;
+        min-height: 100vh;
       }
-      main {
-        max-width: 1100px;
+      a { color: var(--accent); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+
+      /* ── site header ──────────────────────────────── */
+      .site-header {
+        border-bottom: 1px solid var(--border);
+        background: rgba(13, 16, 23, 0.92);
+        backdrop-filter: blur(12px);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+      .site-header-inner {
+        max-width: 1160px;
         margin: 0 auto;
-        padding: 32px 20px 64px;
+        padding: 0 20px;
+        height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
       }
-      .hero, .panel {
-        background: rgba(23, 26, 33, 0.92);
-        border: 1px solid var(--border);
-        border-radius: 20px;
-        padding: 24px;
-        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.28);
+      .wordmark {
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
-      .hero { margin-bottom: 20px; }
+      .wordmark-icon { font-size: 18px; }
+      .header-meta { font-size: 12px; color: var(--muted); }
+
+      /* ── layout ───────────────────────────────────── */
+      main {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 28px 20px 72px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      /* ── typography ───────────────────────────────── */
+      h1 {
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+        margin-bottom: 20px;
+      }
+      h2 {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 16px;
+      }
+      h3 { font-size: 15px; font-weight: 600; }
+      p { margin: 5px 0; }
       .muted { color: var(--muted); }
+
+      /* ── panels ───────────────────────────────────── */
+      .hero, .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 24px;
+      }
+      .hero {
+        background: linear-gradient(135deg, #141c2e 0%, var(--panel) 60%);
+        border-color: var(--border-strong);
+      }
+
+      /* ── hero internals ───────────────────────────── */
+      .hero-eyebrow {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .hero-eyebrow::before {
+        content: '';
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      .hero-section { margin-bottom: 22px; }
+      .section-label {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 8px;
+      }
+      .hero-list { margin: 6px 0 0 0; list-style: none; }
+      .hero-list li {
+        margin: 6px 0;
+        padding: 8px 12px;
+        background: var(--accent-dim);
+        border: 1px solid rgba(126, 184, 255, 0.15);
+        border-radius: var(--radius-sm);
+        font-size: 14px;
+      }
+      .suppressed-note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+      /* ── stats ────────────────────────────────────── */
+      .stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 20px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+      }
+      .stat {
+        flex: 1;
+        min-width: 110px;
+        padding: 12px 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+      }
+      .stat span { font-size: 11px; color: var(--muted); display: block; letter-spacing: 0.03em; }
+      .stat strong { display: block; font-size: 24px; font-weight: 800; color: var(--text); margin-top: 4px; letter-spacing: -0.02em; }
+
+      /* ── recommendation cards ─────────────────────── */
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 16px;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 14px;
       }
       .card {
         background: var(--panel-2);
         border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 16px;
+        border-radius: 14px;
+        padding: 18px;
+        transition: border-color 0.15s;
+      }
+      .card:hover { border-color: var(--border-strong); }
+      .card-suppressed {
+        border-color: rgba(240, 192, 112, 0.25);
+        opacity: 0.7;
       }
       .card-head {
         display: flex;
         justify-content: space-between;
-        gap: 12px;
-        align-items: baseline;
+        gap: 10px;
+        align-items: flex-start;
+        margin-bottom: 10px;
       }
+      .card-head h3 { line-height: 1.3; }
       .score {
+        font-size: 11px;
+        color: var(--muted);
+        white-space: nowrap;
+        padding: 2px 7px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        flex-shrink: 0;
+      }
+      .card-body { font-size: 13px; }
+      .card-body p { margin: 5px 0; color: var(--muted); }
+      .card-body strong { color: var(--text); }
+      .card-task {
+        margin: 10px 0 0;
+        padding: 8px 10px;
+        background: rgba(255,255,255,0.03);
+        border-left: 2px solid var(--accent);
+        border-radius: 0 6px 6px 0;
+        font-size: 13px;
+        color: var(--text);
+      }
+
+      /* ── evidence ─────────────────────────────────── */
+      .evidence { list-style: none; margin-top: 8px; }
+      .evidence-group { margin-bottom: 8px; }
+      .evidence-group-label {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
         color: var(--accent);
-        font-size: 14px;
+        display: block;
+        margin-bottom: 3px;
       }
-      .summary, .proposal, .decision {
+      .evidence-inner { list-style: none; padding-left: 8px; }
+      .evidence-inner li { font-size: 12px; color: var(--muted); margin: 2px 0; }
+      .evidence-key { color: var(--text); opacity: 0.55; margin-right: 4px; }
+      .evidence-val { color: var(--muted); }
+      .evidence-details { margin-top: 12px; }
+      .evidence-details summary {
+        cursor: pointer;
+        font-size: 12px;
         color: var(--muted);
+        user-select: none;
+        opacity: 0.7;
       }
-      .momentum {
-        color: var(--success);
-      }
-      .evidence {
-        color: var(--muted);
-        margin: 12px 0 0;
-        padding-left: 18px;
-      }
+      .evidence-details summary:hover { opacity: 1; }
+
+      /* ── badges ───────────────────────────────────── */
       .badges {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
-        margin: 10px 0 12px;
+        gap: 5px;
+        margin: 8px 0 12px;
       }
       .badge {
         display: inline-flex;
         align-items: center;
-        padding: 4px 10px;
+        padding: 2px 8px;
         border-radius: 999px;
         border: 1px solid var(--border);
-        background: rgba(136, 192, 255, 0.08);
+        background: rgba(255,255,255,0.04);
         color: var(--muted);
-        font-size: 12px;
+        font-size: 11px;
         text-transform: lowercase;
+        white-space: nowrap;
       }
-      .badge-momentum {
-        color: var(--success);
-        border-color: rgba(139, 211, 168, 0.35);
-        background: rgba(139, 211, 168, 0.08);
+      .badge-momentum { color: var(--success); border-color: rgba(126, 207, 158, 0.3); background: rgba(126, 207, 158, 0.07); }
+      .badge-suppressed { color: var(--warning); border-color: rgba(240, 192, 112, 0.3); background: rgba(240, 192, 112, 0.07); }
+      .badge-confidence-high { color: var(--success); border-color: rgba(126, 207, 158, 0.25); }
+      .badge-confidence-medium { color: var(--muted); }
+      .badge-confidence-low { color: var(--danger); border-color: rgba(232, 120, 120, 0.25); }
+
+      /* ── state badges ─────────────────────────────── */
+      .state-badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        border: 1px solid var(--border);
+        color: var(--muted);
       }
-      .panel { margin-top: 20px; overflow-x: auto; }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-      th, td {
-        text-align: left;
-        padding: 12px 10px;
-        border-bottom: 1px solid var(--border);
-      }
-      th { color: var(--muted); font-weight: 600; }
-      .stats {
+      .state-accepted { color: var(--success); border-color: rgba(126, 207, 158, 0.3); background: rgba(126, 207, 158, 0.07); }
+      .state-postponed { color: var(--warning); border-color: rgba(240, 192, 112, 0.3); background: rgba(240, 192, 112, 0.07); }
+      .state-completed { color: var(--accent); border-color: rgba(126, 184, 255, 0.3); background: rgba(126, 184, 255, 0.07); }
+      .state-dismissed, .state-outdated { color: var(--danger); border-color: rgba(232, 120, 120, 0.3); background: rgba(232, 120, 120, 0.07); }
+
+      /* ── tables ───────────────────────────────────── */
+      .panel { overflow-x: auto; }
+      .panel-controls {
         display: flex;
         flex-wrap: wrap;
-        gap: 16px;
-        margin-top: 16px;
+        gap: 8px;
+        margin-bottom: 14px;
+        align-items: center;
       }
-      .stat {
-        min-width: 140px;
-        padding: 14px 16px;
+      .filter-input {
         background: var(--panel-2);
-        border-radius: 14px;
         border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        font-size: 13px;
+        padding: 6px 12px;
+        outline: none;
+        min-width: 180px;
+        transition: border-color 0.15s;
       }
-      .stat strong {
-        display: block;
-        font-size: 24px;
-        color: var(--success);
+      .filter-input:focus { border-color: var(--accent); }
+      .filter-input::placeholder { color: var(--muted); opacity: 0.6; }
+      .sort-btn {
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--muted);
+        font-size: 12px;
+        padding: 5px 12px;
+        cursor: pointer;
+        transition: color 0.1s, border-color 0.1s;
       }
-      .empty { color: var(--muted); }
+      .sort-btn:hover { color: var(--text); border-color: var(--accent); }
+      table { width: 100%; border-collapse: collapse; }
+      th {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border-strong);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+      }
+      th:hover { color: var(--text); }
+      td {
+        text-align: left;
+        padding: 10px 10px;
+        border-bottom: 1px solid var(--border);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      tbody tr:hover td { background: rgba(255, 255, 255, 0.02); }
+      tbody tr:last-child td { border-bottom: none; }
+      .section-header td {
+        padding: 10px 10px 4px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--accent);
+        background: rgba(126, 184, 255, 0.04);
+        border-bottom: none;
+      }
+      .confidence-low td:first-child::after {
+        content: " ⚠";
+        color: var(--danger);
+        font-size: 11px;
+      }
+      .empty { color: var(--muted); padding: 8px 0; }
+
+      /* ── footer ───────────────────────────────────── */
+      .site-footer {
+        border-top: 1px solid var(--border);
+        margin-top: 32px;
+      }
+      .site-footer-inner {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 20px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      /* ── responsive ───────────────────────────────── */
+      @media (max-width: 640px) {
+        .site-header-inner { height: 46px; }
+        main { padding: 16px 12px 56px; gap: 12px; }
+        h1 { font-size: 21px; }
+        .hero, .panel { padding: 16px; border-radius: 14px; }
+        .grid { grid-template-columns: 1fr; }
+        .stat { min-width: 80px; }
+        .stat strong { font-size: 20px; }
+        .panel-controls { flex-direction: column; align-items: stretch; }
+        .filter-input { width: 100%; min-width: unset; }
+        th, td { padding: 8px 8px; font-size: 12px; }
+        .site-footer-inner { flex-direction: column; align-items: flex-start; gap: 4px; }
+      }
     </style>
   </head>
   <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="wordmark">
+          <span class="wordmark-icon">⚖️</span>
+          Machiavelli
+        </div>
+        ${generatedAt ? `<span class="header-meta">Updated ${escapeHtml(generatedAt)}</span>` : ""}
+      </div>
+    </header>
     <main>
       <section class="hero">
-        <p class="muted">Machiavelli dashboard</p>
+        <div class="hero-eyebrow">Portfolio intelligence</div>
         <h1>What should I work on next?</h1>
-        ${
-          topRecommendation
-            ? `
-              <p><strong>${topRecommendation.decisionState === "focus-now" ? "Top focus" : "Top candidate"}:</strong> ${escapeHtml(topRecommendation.repoName)}</p>
-              <p class="muted"><strong>Decision state:</strong> ${escapeHtml(topRecommendation.decisionState)}</p>
-              <p class="muted"><strong>Proposal class:</strong> ${escapeHtml(topRecommendation.proposalClass)}</p>
-              <p class="muted"><strong>Comparison wins:</strong> ${topRecommendation.comparisonWins}</p>
-              ${
-                topRecommendation.beatsOn.length > 0
-                  ? `<p class="muted"><strong>Beats on:</strong> ${escapeHtml(topRecommendation.beatsOn.join(", "))}</p>`
-                  : ""
-              }
-              <p class="muted"><strong>Momentum:</strong> ${escapeHtml(topRecommendation.momentum)}</p>
-              <p class="muted">${escapeHtml(topRecommendation.summary)}</p>
-              <p class="muted"><strong>Why now:</strong> ${escapeHtml(topRecommendation.whyNow.join(" · "))}</p>
-              ${
-                alternativeReasons
-                  ? `<p class="muted"><strong>Why not the next options:</strong> ${escapeHtml(alternativeReasons)}</p>`
-                  : ""
-              }
-              ${
-                topRecommendation.beats.length > 0
-                  ? `<p class="muted"><strong>Beats:</strong> ${escapeHtml(topRecommendation.beats.join(" · "))}</p>`
-                  : ""
-              }
-              ${
-                topRecommendation.whyNotNow.length > 0
-                  ? `<p class="muted"><strong>Why not now:</strong> ${escapeHtml(topRecommendation.whyNotNow.join(" · "))}</p>`
-                  : ""
-              }
-              ${
-                topRecommendation.losesTo.length > 0
-                  ? `<p class="muted"><strong>Loses to:</strong> ${escapeHtml(topRecommendation.losesTo.join(" · "))}</p>`
-                  : ""
-              }
-              <p class="muted"><strong>Proposed task:</strong> ${escapeHtml(topRecommendation.proposalTitle)}</p>
-            `
-            : '<p class="muted">No top recommendation available yet.</p>'
-        }
-        <div class="stats">
-          <div class="stat"><span class="muted">Observed repos</span><strong>${data.observed.repoCount}</strong></div>
-          <div class="stat"><span class="muted">Recommendations</span><strong>${data.derived.recommendationCount}</strong></div>
-          <div class="stat"><span class="muted">Approved decisions</span><strong>${data.approved.proposalCount}</strong></div>
-        </div>
+        ${renderHero(data)}
       </section>
 
       <section class="panel">
@@ -590,42 +1042,56 @@ export function renderDashboardHtml(data: DashboardData): string {
       </section>
 
       <section class="panel">
-        <h2>Observed portfolio state</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Repo</th>
-              <th>Decision</th>
-              <th>Score</th>
-              <th>Last commit</th>
-              <th>Staleness</th>
-              <th>Branches</th>
-              <th>Drift</th>
-              <th>Working tree</th>
-              <th>Type</th>
-              <th>TODO</th>
-              <th>FIXME</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${renderRepoRows(data)}
-          </tbody>
-        </table>
-      </section>
-
-      <section class="panel">
-        <h2>Approved decisions</h2>
+        <h2>Proposal lifecycle</h2>
         <table>
           <thead>
             <tr>
               <th>Repo</th>
               <th>Proposal</th>
+              <th>Class</th>
               <th>Status</th>
-              <th>Decided at</th>
+              <th>Date</th>
             </tr>
           </thead>
           <tbody>
-            ${renderApprovedRows(data)}
+            ${renderProposalLifecycleSection(data)}
+          </tbody>
+        </table>
+      </section>
+
+      <section class="panel" id="portfolio-section">
+        <h2>Observed portfolio state</h2>
+        <div class="panel-controls">
+          <input
+            class="filter-input"
+            id="portfolio-filter"
+            placeholder="Filter repos…"
+            oninput="filterPortfolio(this.value)"
+            aria-label="Filter portfolio table"
+          />
+          <button class="sort-btn" onclick="sortPortfolio('name')">Name</button>
+          <button class="sort-btn" onclick="sortPortfolio('score')">Score ↓</button>
+          <button class="sort-btn" onclick="sortPortfolio('staleness')">Staleness</button>
+          <button class="sort-btn" onclick="sortPortfolio('todo')">TODO ↓</button>
+        </div>
+        <table id="portfolio-table">
+          <thead>
+            <tr>
+              <th onclick="sortPortfolio('name')">Repo</th>
+              <th onclick="sortPortfolio('decision')">Decision</th>
+              <th onclick="sortPortfolio('score')">Score</th>
+              <th>Last commit</th>
+              <th onclick="sortPortfolio('staleness')">Staleness</th>
+              <th>Branches</th>
+              <th>Drift</th>
+              <th>Working tree</th>
+              <th>Type</th>
+              <th onclick="sortPortfolio('todo')">TODO</th>
+              <th onclick="sortPortfolio('fixme')">FIXME</th>
+            </tr>
+          </thead>
+          <tbody id="portfolio-body">
+            ${renderRepoRows(data)}
           </tbody>
         </table>
       </section>
@@ -637,9 +1103,10 @@ export function renderDashboardHtml(data: DashboardData): string {
             <tr>
               <th>Snapshot</th>
               <th>Top focus</th>
-              <th>Observed repos</th>
+              <th>Repos</th>
               <th>Recommendations</th>
-              <th>Approved</th>
+              <th>Open proposals</th>
+              <th>Closed</th>
               <th>Delta</th>
             </tr>
           </thead>
@@ -649,6 +1116,42 @@ export function renderDashboardHtml(data: DashboardData): string {
         </table>
       </section>
     </main>
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <span>Built by <a href="https://github.com/gus/machiavelli">Machiavelli</a> — portfolio intelligence for builders</span>
+        ${generatedAt ? `<span>${escapeHtml(generatedAt)}</span>` : ""}
+      </div>
+    </footer>
+    <script>
+      function filterPortfolio(query) {
+        const q = query.toLowerCase();
+        const rows = document.querySelectorAll('#portfolio-body tr');
+        for (const row of rows) {
+          const text = row.textContent.toLowerCase();
+          row.style.display = !q || text.includes(q) ? '' : 'none';
+        }
+      }
+
+      let sortDir = {};
+      function sortPortfolio(col) {
+        sortDir[col] = sortDir[col] === 'asc' ? 'desc' : 'asc';
+        const asc = sortDir[col] === 'asc';
+        const colMap = { name: 0, decision: 1, score: 2, staleness: 4, todo: 9, fixme: 10 };
+        const idx = colMap[col];
+        if (idx === undefined) return;
+        const tbody = document.getElementById('portfolio-body');
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        rows.sort((a, b) => {
+          const av = a.cells[idx]?.textContent?.trim() ?? '';
+          const bv = b.cells[idx]?.textContent?.trim() ?? '';
+          const an = parseFloat(av);
+          const bn = parseFloat(bv);
+          if (!isNaN(an) && !isNaN(bn)) return asc ? an - bn : bn - an;
+          return asc ? av.localeCompare(bv) : bv.localeCompare(av);
+        });
+        for (const row of rows) tbody.appendChild(row);
+      }
+    </script>
   </body>
 </html>
 `;

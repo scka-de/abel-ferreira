@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
 import type {
+  ApprovedStateSnapshot,
   ComparisonDimension,
   DecisionState,
   DecisionRepoConfig,
@@ -12,6 +13,7 @@ import type {
   Recommendation,
   RepoDecisionContext
 } from "../contracts/types.ts";
+import { buildSuppressedEntries, computeActiveSuppressions } from "./proposal.ts";
 
 interface DecisionVector {
   activation: number;
@@ -127,6 +129,29 @@ function compareFocusNowCandidates(left: Recommendation, right: Recommendation):
   }
 
   return { score, reasons, dimensions };
+}
+
+function computeConfidenceLevel(
+  repo: ObservedRepo,
+  context: RepoDecisionContext
+): "high" | "medium" | "low" {
+  let signals = 0;
+
+  if (context.manualPriority !== undefined) signals += 2;
+  if (context.strategicValue !== undefined) signals += 2;
+  if (context.nextTaskKnown) signals += 2;
+  if (context.deadline) signals += 2;
+  if (repo.claudeStatus || repo.readmeStatus) signals += 2;
+  if (repo.claudeSummary || repo.readmeSummary) signals += 1;
+  if (repo.workflowSignals.length > 0) signals += 1;
+  if (repo.todoCount > 0 || repo.fixmeCount > 0) signals += 1;
+  if (repo.isDirty) signals += 1;
+  if (repo.lastCommitAt) signals += 1;
+  if (repo.projectType !== "unknown") signals += 1;
+
+  if (signals >= 7) return "high";
+  if (signals >= 3) return "medium";
+  return "low";
 }
 
 function createProposalId(repoId: string, key: string): string {
@@ -1108,6 +1133,7 @@ function createRecommendation(
     summary,
     proposalId: createProposalId(repo.id, proposalKey),
     proposalTitle,
+    confidenceLevel: computeConfidenceLevel(repo, context),
     evidence: {
       summary,
       items: createEvidenceItems(repo, context, vector, decisionState, momentum, now)
@@ -1119,15 +1145,167 @@ export async function readObservedState(
   decisionRepoDir: string,
   config: DecisionRepoConfig
 ): Promise<ObservedStateSnapshot> {
-  const raw = await readFile(join(decisionRepoDir, config.paths.observedCurrent), "utf8");
-  return JSON.parse(raw) as ObservedStateSnapshot;
+  const filePath = join(decisionRepoDir, config.paths.observedCurrent);
+  let raw: string;
+  try {
+    raw = await readFile(filePath, "utf8");
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? "UNKNOWN";
+    throw new Error(
+      `Cannot read observed state (${code}): ${filePath}. Run \`machiavelli scan\` first.`
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(
+      `Observed state file contains invalid JSON: ${filePath}. Delete it and run \`machiavelli scan\` to regenerate.`
+    );
+  }
+  if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as ObservedStateSnapshot).repos)) {
+    throw new Error(
+      `Observed state file is missing required "repos" array: ${filePath}. Run \`machiavelli scan\` to regenerate.`
+    );
+  }
+  return parsed as ObservedStateSnapshot;
+}
+
+/**
+ * Adjusts recommendation scores based on inter-repo dependencies declared in config.
+ *
+ * Two effects:
+ * - Downstream penalty: if B.dependsOn includes A and A is not ready, B's readiness drops.
+ * - Upstream boost: if A is depended on by high-value repos, A's value gets a small lift
+ *   so clearing blockers on A surfaces naturally in the ranking.
+ */
+function applyDependencyAdjustments(
+  recommendations: Recommendation[],
+  config: DecisionRepoConfig,
+  observed: ObservedStateSnapshot
+): Recommendation[] {
+  const repoContexts = config.decision?.repos ?? {};
+
+  // Build a lookup of repoName → recommendation for fast access
+  const byName = new Map(recommendations.map((r) => [r.repoName, r]));
+
+  // Resolve config key to a recommendation — config keys can be repo names or ids
+  function resolve(key: string): Recommendation | undefined {
+    return byName.get(key) ?? recommendations.find((r) => r.repoId === key);
+  }
+
+  // Collect dependency edges: { downstream, upstream } by resolved recommendation
+  type Edge = { downstream: Recommendation; upstream: Recommendation };
+  const edges: Edge[] = [];
+
+  for (const [configKey, context] of Object.entries(repoContexts)) {
+    if (!context.dependsOn?.length) continue;
+    const downstream = resolve(configKey);
+    if (!downstream) continue;
+    for (const depKey of context.dependsOn) {
+      const upstream = resolve(depKey);
+      if (!upstream) {
+        process.stderr.write(
+          `[machiavelli] Warning: ${configKey}.dependsOn["${depKey}"] does not match any known repo name or id — dependency ignored.\n`
+        );
+        continue;
+      }
+      if (upstream.repoId !== downstream.repoId) {
+        edges.push({ downstream, upstream });
+      }
+    }
+  }
+
+  if (edges.length === 0) return recommendations;
+
+  // Mutable copies keyed by repoId
+  const adjusted = new Map(recommendations.map((r) => [r.repoId, { ...r }]));
+
+  // Downstream penalty: B depends on A; if A has low readiness or is blocked, penalize B
+  const DEP_READINESS_THRESHOLD = 60;
+  const DEP_READINESS_PENALTY = 15;
+
+  for (const { downstream, upstream } of edges) {
+    const upstreamRec = adjusted.get(upstream.repoId)!;
+    const downstreamRec = adjusted.get(downstream.repoId)!;
+
+    const upstreamContext = repoContexts[upstream.repoName] ?? repoContexts[upstream.repoId];
+    const isUpstreamNotReady =
+      upstreamRec.readiness <= DEP_READINESS_THRESHOLD || upstreamContext?.blocked === true;
+
+    if (isUpstreamNotReady && !downstreamRec.suppressionStatus?.isSuppressed) {
+      const newReadiness = Math.max(0, downstreamRec.readiness - DEP_READINESS_PENALTY);
+      const newScore = Math.round(
+        downstreamRec.activation * 0.4 + downstreamRec.value * 0.35 + newReadiness * 0.25
+      );
+      adjusted.set(downstream.repoId, {
+        ...downstreamRec,
+        readiness: newReadiness,
+        score: newScore,
+        whyNotNow: [
+          ...downstreamRec.whyNotNow,
+          `depends on ${upstream.repoName}, which is not yet ready`
+        ]
+      });
+    }
+  }
+
+  // Upstream boost: A is depended on by high-value repos — surfacing A helps them
+  const DEP_VALUE_THRESHOLD = 50;
+  const DEP_VALUE_BOOST_PER_DEPENDENT = 5;
+
+  const upstreamDependents = new Map<string, string[]>();
+  for (const { downstream, upstream } of edges) {
+    const downstreamRec = adjusted.get(downstream.repoId)!;
+    if (downstreamRec.value >= DEP_VALUE_THRESHOLD) {
+      const list = upstreamDependents.get(upstream.repoId) ?? [];
+      list.push(downstream.repoName);
+      upstreamDependents.set(upstream.repoId, list);
+    }
+  }
+
+  for (const [upstreamId, dependentNames] of upstreamDependents) {
+    const upstreamRec = adjusted.get(upstreamId)!;
+    if (upstreamRec.suppressionStatus?.isSuppressed) continue;
+    const boost = Math.min(dependentNames.length * DEP_VALUE_BOOST_PER_DEPENDENT, 20);
+    const newValue = Math.min(100, upstreamRec.value + boost);
+    const newScore = Math.round(
+      upstreamRec.activation * 0.4 + newValue * 0.35 + upstreamRec.readiness * 0.25
+    );
+    const enablesNote = `unblocking this enables: ${dependentNames.join(", ")}`;
+    adjusted.set(upstreamId, {
+      ...upstreamRec,
+      value: newValue,
+      score: newScore,
+      whyNow: [...upstreamRec.whyNow, enablesNote],
+      evidence: {
+        ...upstreamRec.evidence,
+        items: [
+          ...upstreamRec.evidence.items,
+          {
+            type: "dep_boost",
+            source: "config.decision.repos.dependsOn",
+            value: `enables: ${dependentNames.join(", ")}`,
+            confidence: 0.85
+          }
+        ]
+      }
+    });
+  }
+
+  // Restore order to match original
+  return recommendations.map((r) => adjusted.get(r.repoId)!);
 }
 
 export function createDerivedState(
   observed: ObservedStateSnapshot,
-  config: DecisionRepoConfig
+  config: DecisionRepoConfig,
+  approved?: ApprovedStateSnapshot
 ): DerivedStateSnapshot {
   const now = new Date();
+  const activeSuppressions = approved
+    ? computeActiveSuppressions(approved, now)
+    : new Map<string, import("../contracts/types.ts").ApprovedProposalRecord>();
   const repoNameCounts = observed.repos.reduce<Record<string, number>>((counts, repo) => {
     counts[repo.name] = (counts[repo.name] ?? 0) + 1;
     return counts;
@@ -1137,17 +1315,38 @@ export function createDerivedState(
     return counts;
   }, {});
   const baseRecommendations = observed.repos
-    .map((repo) =>
-      createRecommendation(
+    .map((repo) => {
+      const rec = createRecommendation(
         repo,
         config,
         now,
         repoNameCounts[repo.name] === 1,
         repoRootCounts[repo.root] === 1
-      )
-    );
+      );
 
-  const recommendations = baseRecommendations
+      const suppressionKey = `${repo.id}:${rec.proposalClass}`;
+      const activeRecord = activeSuppressions.get(suppressionKey);
+
+      if (!activeRecord) {
+        return rec;
+      }
+
+      return {
+        ...rec,
+        decisionState: "focus-later" as DecisionState,
+        score: 0,
+        suppressionStatus: {
+          isSuppressed: true,
+          reason: activeRecord.state,
+          activeProposalId: activeRecord.proposalId,
+          expiresAt: activeRecord.expiresAt
+        }
+      };
+    });
+
+  const adjustedRecommendations = applyDependencyAdjustments(baseRecommendations, config, observed);
+
+  const recommendations = adjustedRecommendations
     .map((candidate) => {
       if (candidate.decisionState !== "focus-now") {
         return candidate;
@@ -1241,7 +1440,8 @@ export function createDerivedState(
     generatedAt: now.toISOString(),
     recommendationCount: recommendations.length,
     recommendations,
-    topFocusContext
+    topFocusContext,
+    suppressedProposals: buildSuppressedEntries(activeSuppressions)
   };
 }
 

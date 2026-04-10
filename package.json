@@ -1,20 +1,37 @@
 {
-  "name": "machiavelli",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Portfolio intelligence for builders.",
+  "name": "abel-ferreira",
+  "version": "0.1.0",
+  "description": "Portfolio intelligence for builders. Replace gut-feel decisions with a visible, reviewable decision loop.",
   "type": "module",
   "bin": {
-    "machiavelli": "./src/cli.ts"
+    "abel-ferreira": "./src/cli.ts"
   },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "bun run src/cli.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
+  "keywords": [
+    "portfolio",
+    "decision",
+    "cli",
+    "productivity",
+    "builder",
+    "intelligence"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/scka-de/abel-ferreira",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/scka-de/abel-ferreira.git"
+  },
   "engines": {
-    "bun": ">=1.3.0",
-    "node": ">=20"
+    "bun": ">=1.3.0"
   },
   "devDependencies": {
     "bun-types": "^1.3.11",

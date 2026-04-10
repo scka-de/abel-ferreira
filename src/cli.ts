@@ -23,7 +23,7 @@ async function main(argv: string[]): Promise<number> {
     args
   });
 
-  const output = formatResult(result.summary, result.nextStep);
+  const output = formatResult(result.summary, result.nextStep, result.ok);
 
   if (result.ok) {
     console.log(output);
