@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   ApprovedStateSnapshot,
@@ -12,6 +12,24 @@ interface DashboardData {
   observed: ObservedStateSnapshot;
   derived: DerivedStateSnapshot;
   approved: ApprovedStateSnapshot;
+  timeline: TimelineEntry[];
+}
+
+interface TimelineEntry {
+  generatedAt: string;
+  observedRepoCount: number | null;
+  recommendationCount: number | null;
+  approvedProposalCount: number | null;
+  topFocus: string | null;
+  deltas: string[];
+}
+
+interface PartialTimelineRecord {
+  generatedAt: string;
+  observedRepoCount: number | null;
+  recommendationCount: number | null;
+  approvedProposalCount: number | null;
+  topFocus: string | null;
 }
 
 function getEvidenceValue(
@@ -30,14 +48,15 @@ export async function readDashboardData(
   decisionRepoDir: string,
   config: DecisionRepoConfig
 ): Promise<DashboardData> {
-  const [observed, derived, approvedRaw] = await Promise.all([
+  const [observed, derived, approvedRaw, timeline] = await Promise.all([
     readJsonFile<ObservedStateSnapshot>(join(decisionRepoDir, config.paths.observedCurrent)),
     readJsonFile<DerivedStateSnapshot>(join(decisionRepoDir, config.paths.derivedCurrent)),
-    readJsonFile<Partial<ApprovedStateSnapshot>>(join(decisionRepoDir, config.paths.approvedCurrent))
+    readJsonFile<Partial<ApprovedStateSnapshot>>(join(decisionRepoDir, config.paths.approvedCurrent)),
+    readTimeline(decisionRepoDir, config)
   ]);
 
   const approved = normalizeApprovedState(approvedRaw);
-  return { observed, derived, approved };
+  return { observed, derived, approved, timeline };
 }
 
 function escapeHtml(value: string): string {
@@ -47,6 +66,197 @@ function escapeHtml(value: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+function formatTimestamp(isoDate: string): string {
+  const date = new Date(isoDate);
+
+  if (Number.isNaN(date.getTime())) {
+    return isoDate;
+  }
+
+  return date.toISOString().replace(".000Z", "Z");
+}
+
+async function listSnapshotFiles(path: string): Promise<string[]> {
+  try {
+    return (await readdir(path))
+      .filter((fileName) => fileName.endsWith(".json"))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+async function readTimeline(
+  decisionRepoDir: string,
+  config: DecisionRepoConfig
+): Promise<TimelineEntry[]> {
+  const snapshotsRoot = join(decisionRepoDir, config.paths.snapshotsDir);
+  const [observedFiles, derivedFiles, approvedFiles] = await Promise.all([
+    listSnapshotFiles(join(snapshotsRoot, "observed")),
+    listSnapshotFiles(join(snapshotsRoot, "derived")),
+    listSnapshotFiles(join(snapshotsRoot, "approved"))
+  ]);
+
+  const rawEntries = (
+    await Promise.all([
+      ...observedFiles.map(async (fileName) => {
+        const observed = await readJsonFile<ObservedStateSnapshot>(
+          join(snapshotsRoot, "observed", fileName)
+        );
+
+        return {
+          generatedAt: observed.generatedAt,
+          observedRepoCount: observed.repoCount,
+          recommendationCount: null,
+          approvedProposalCount: null,
+          topFocus: null
+        } satisfies PartialTimelineRecord;
+      }),
+      ...derivedFiles.map(async (fileName) => {
+        const derived = await readJsonFile<DerivedStateSnapshot>(join(snapshotsRoot, "derived", fileName));
+
+        return {
+          generatedAt: derived.generatedAt,
+          observedRepoCount: null,
+          recommendationCount: derived.recommendationCount,
+          approvedProposalCount: null,
+          topFocus: derived.recommendations[0]?.repoName ?? null
+        } satisfies PartialTimelineRecord;
+      }),
+      ...approvedFiles.map(async (fileName) => {
+        const approved = normalizeApprovedState(
+          await readJsonFile<Partial<ApprovedStateSnapshot>>(join(snapshotsRoot, "approved", fileName))
+        );
+
+        return {
+          generatedAt: approved.generatedAt,
+          observedRepoCount: null,
+          recommendationCount: null,
+          approvedProposalCount: approved.proposalCount,
+          topFocus: null
+        } satisfies PartialTimelineRecord;
+      })
+    ])
+  ).sort((left, right) => right.generatedAt.localeCompare(left.generatedAt));
+
+  const groupedEntries: PartialTimelineRecord[] = [];
+
+  for (const entry of rawEntries) {
+    const current = groupedEntries[groupedEntries.length - 1];
+
+    if (current && shouldMergeTimelineRecords(current, entry)) {
+      groupedEntries[groupedEntries.length - 1] = mergeTimelineRecords(current, entry);
+      continue;
+    }
+
+    groupedEntries.push(entry);
+  }
+
+  const entries = groupedEntries.slice(0, 8).map((entry) => ({
+    ...entry,
+    deltas: []
+  }));
+
+  return entries.map((entry, index) => ({
+    ...entry,
+    deltas: createTimelineDeltas(entry, entries[index + 1] ?? null, entries, index)
+  }));
+}
+
+function hasFieldConflict(current: PartialTimelineRecord, next: PartialTimelineRecord): boolean {
+  return (
+    (current.observedRepoCount !== null && next.observedRepoCount !== null) ||
+    (current.recommendationCount !== null && next.recommendationCount !== null) ||
+    (current.approvedProposalCount !== null && next.approvedProposalCount !== null) ||
+    (current.topFocus !== null && next.topFocus !== null)
+  );
+}
+
+function shouldMergeTimelineRecords(current: PartialTimelineRecord, next: PartialTimelineRecord): boolean {
+  const currentTime = new Date(current.generatedAt).getTime();
+  const nextTime = new Date(next.generatedAt).getTime();
+
+  if (Number.isNaN(currentTime) || Number.isNaN(nextTime)) {
+    return false;
+  }
+
+  return Math.abs(currentTime - nextTime) <= 2000 && !hasFieldConflict(current, next);
+}
+
+function mergeTimelineRecords(
+  current: PartialTimelineRecord,
+  next: PartialTimelineRecord
+): PartialTimelineRecord {
+  return {
+    generatedAt: current.generatedAt > next.generatedAt ? current.generatedAt : next.generatedAt,
+    observedRepoCount: current.observedRepoCount ?? next.observedRepoCount,
+    recommendationCount: current.recommendationCount ?? next.recommendationCount,
+    approvedProposalCount: current.approvedProposalCount ?? next.approvedProposalCount,
+    topFocus: current.topFocus ?? next.topFocus
+  };
+}
+
+function formatCountDelta(label: string, current: number | null, previous: number | null): string | null {
+  if (current === null || previous === null || current === previous) {
+    return null;
+  }
+
+  const delta = current - previous;
+  const sign = delta > 0 ? "+" : "";
+  return `${label} ${sign}${delta}`;
+}
+
+function findPreviousValue<T>(
+  entries: TimelineEntry[],
+  startIndex: number,
+  selector: (entry: TimelineEntry) => T | null
+): T | null {
+  for (let index = startIndex + 1; index < entries.length; index += 1) {
+    const value = selector(entries[index]);
+
+    if (value !== null) {
+      return value;
+    }
+  }
+
+  return null;
+}
+
+function createTimelineDeltas(
+  current: TimelineEntry,
+  previous: TimelineEntry | null,
+  entries: TimelineEntry[],
+  index: number
+): string[] {
+  if (!previous) {
+    return ["latest recorded state"];
+  }
+
+  const previousTopFocus = findPreviousValue(entries, index, (entry) => entry.topFocus);
+  const previousObservedRepoCount = findPreviousValue(entries, index, (entry) => entry.observedRepoCount);
+  const previousRecommendationCount = findPreviousValue(
+    entries,
+    index,
+    (entry) => entry.recommendationCount
+  );
+  const previousApprovedProposalCount = findPreviousValue(
+    entries,
+    index,
+    (entry) => entry.approvedProposalCount
+  );
+
+  const deltas = [
+    current.topFocus !== null && current.topFocus !== previousTopFocus
+      ? `top focus changed to ${current.topFocus}`
+      : null,
+    formatCountDelta("repos", current.observedRepoCount, previousObservedRepoCount ?? 0),
+    formatCountDelta("recommendations", current.recommendationCount, previousRecommendationCount ?? 0),
+    formatCountDelta("approved", current.approvedProposalCount, previousApprovedProposalCount ?? 0)
+  ].filter((value): value is string => Boolean(value));
+
+  return deltas.length > 0 ? deltas : ["no material change captured"];
 }
 
 function renderRecommendationCards(data: DashboardData): string {
@@ -139,6 +349,27 @@ function renderRepoRows(data: DashboardData): string {
         </tr>
       `;
     })
+    .join("\n");
+}
+
+function renderTimelineRows(data: DashboardData): string {
+  if (data.timeline.length === 0) {
+    return '<tr><td colspan="6">No historical snapshots recorded yet.</td></tr>';
+  }
+
+  return data.timeline
+    .map(
+      (entry) => `
+        <tr>
+          <td>${escapeHtml(formatTimestamp(entry.generatedAt))}</td>
+          <td>${entry.topFocus ? escapeHtml(entry.topFocus) : "—"}</td>
+          <td>${entry.observedRepoCount ?? "—"}</td>
+          <td>${entry.recommendationCount ?? "—"}</td>
+          <td>${entry.approvedProposalCount ?? "—"}</td>
+          <td>${escapeHtml(entry.deltas.join(" · "))}</td>
+        </tr>
+      `
+    )
     .join("\n");
 }
 
@@ -335,6 +566,25 @@ export function renderDashboardHtml(data: DashboardData): string {
           </thead>
           <tbody>
             ${renderApprovedRows(data)}
+          </tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>Decision timeline</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Snapshot</th>
+              <th>Top focus</th>
+              <th>Observed repos</th>
+              <th>Recommendations</th>
+              <th>Approved</th>
+              <th>Delta</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${renderTimelineRows(data)}
           </tbody>
         </table>
       </section>
