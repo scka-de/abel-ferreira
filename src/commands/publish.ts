@@ -104,11 +104,16 @@ export const publishCommand: CommandDefinition = {
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown publish error.";
+      const isNoConfig = message.includes("abel-ferreira.config.json") || message.includes("ENOENT");
 
       return {
         ok: false,
-        summary: `Failed to publish dashboard: ${message}`,
-        nextStep: `Verify state contains current observed, derived, and approved state files.`
+        summary: isNoConfig
+          ? "No decision repo found in the current directory."
+          : `Failed to publish dashboard: ${message}`,
+        nextStep: isNoConfig
+          ? "Run `abel-ferreira init` to create a decision repo here, or navigate to your decision repo first."
+          : "Verify state contains current observed, derived, and approved state files."
       };
     }
   }

@@ -72,11 +72,16 @@ export const saveCommand: CommandDefinition = {
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown save error.";
+      const isNotGit = message.includes("not a git repository");
 
       return {
         ok: false,
-        summary: `Failed to save: ${message}`,
-        nextStep: "Ensure this is a git repository (`git init`) and has a remote configured."
+        summary: isNotGit
+          ? "This directory is not a git repository."
+          : `Failed to save: ${message}`,
+        nextStep: isNotGit
+          ? "Run `git init && git remote add origin <url>` first."
+          : "Ensure this is a git repository (`git init`) and has a remote configured."
       };
     }
   }
