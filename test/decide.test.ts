@@ -749,4 +749,63 @@ describe("decide command", () => {
       false
     );
   });
+
+  test("uses workflow and activity signals to preserve momentum when execution path is clear", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "momentum-vs-noise");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+
+    expect(derived.recommendations[0].repoName).toBe("alpha");
+    expect(derived.recommendations[0].proposalClass).toBe("momentum-path");
+    expect(
+      derived.recommendations[0].whyNow.some((reason: string) =>
+        reason.includes("automation signals make the execution path clearer")
+      )
+    ).toBe(true);
+    expect(
+      derived.recommendations[0].beats.some((reason: string) =>
+        reason.includes("clearer operational path") ||
+        reason.includes("better documented current intent") ||
+        reason.includes("more anchored release context")
+      )
+    ).toBe(true);
+  });
+
+  test("penalizes repos that are quiet and underspecified when compared to clearer options", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "underspecified-vs-clear");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"]);
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+
+    const alpha = derived.recommendations.find(
+      (repo: { repoName: string }) => repo.repoName === "alpha"
+    );
+    const beta = derived.recommendations.find(
+      (repo: { repoName: string }) => repo.repoName === "beta"
+    );
+
+    expect(alpha).toBeTruthy();
+    expect(beta).toBeTruthy();
+    expect(beta?.repoName).toBe("beta");
+    expect(alpha?.decisionState).toBe("focus-later");
+    expect(alpha?.whyNotNow.some((reason: string) => reason.includes("underspecified"))).toBe(true);
+    expect((beta?.readiness ?? 0)).toBeGreaterThan(alpha?.readiness ?? 0);
+  });
 });

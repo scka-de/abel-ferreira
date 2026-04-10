@@ -69,6 +69,47 @@ function compareFocusNowCandidates(left: Recommendation, right: Recommendation):
     score -= 1;
   }
 
+  const leftWorkflowSignals = left.evidence.items.find((item) => item.type === "workflow_signals")?.value;
+  const rightWorkflowSignals = right.evidence.items.find((item) => item.type === "workflow_signals")?.value;
+
+  if (leftWorkflowSignals && !rightWorkflowSignals) {
+    score += 1;
+    reasons.push(`clearer operational path than ${right.repoName}`);
+    dimensions.push("execution-path");
+  } else if (!leftWorkflowSignals && rightWorkflowSignals) {
+    score -= 1;
+  }
+
+  const leftStructuredStatus =
+    left.evidence.items.find((item) => item.type === "claude_status")?.value ??
+    left.evidence.items.find((item) => item.type === "readme_status")?.value;
+  const rightStructuredStatus =
+    right.evidence.items.find((item) => item.type === "claude_status")?.value ??
+    right.evidence.items.find((item) => item.type === "readme_status")?.value;
+
+  if (leftStructuredStatus && !rightStructuredStatus) {
+    score += 1;
+    reasons.push(`better documented current intent than ${right.repoName}`);
+    dimensions.push("readiness");
+  } else if (!leftStructuredStatus && rightStructuredStatus) {
+    score -= 1;
+  }
+
+  const leftVersionAnchor =
+    left.evidence.items.find((item) => item.type === "manifest_version")?.value ??
+    left.evidence.items.find((item) => item.type === "latest_tag")?.value;
+  const rightVersionAnchor =
+    right.evidence.items.find((item) => item.type === "manifest_version")?.value ??
+    right.evidence.items.find((item) => item.type === "latest_tag")?.value;
+
+  if (leftVersionAnchor && !rightVersionAnchor) {
+    score += 1;
+    reasons.push(`more anchored release context than ${right.repoName}`);
+    dimensions.push("value");
+  } else if (!leftVersionAnchor && rightVersionAnchor) {
+    score -= 1;
+  }
+
   if (isDeadlineProposal(left.proposalClass) && !isDeadlineProposal(right.proposalClass)) {
     score += 2;
     reasons.push(`deadline pressure outranks ${right.repoName}`);
@@ -146,6 +187,48 @@ function classifyBranchDrift(branchCount: number): "none" | "moderate" | "high" 
   return "high";
 }
 
+function classifyActivityTrend(repo: ObservedRepo): "surging" | "steady" | "quiet" {
+  const { last7d, last30d, last90d } = repo.commitActivity;
+
+  if (last7d === 0 && last30d === 0 && last90d === 0) {
+    return "quiet";
+  }
+
+  if (last7d >= 5 || (last30d > 0 && last7d >= last30d / 2)) {
+    return "surging";
+  }
+
+  if (last30d > 0 || last90d > 0) {
+    return "steady";
+  }
+
+  return "quiet";
+}
+
+function hasOperationalSignals(repo: ObservedRepo): boolean {
+  return repo.workflowSignals.length > 0 || repo.workflowCount > 0;
+}
+
+function hasStructuredContext(repo: ObservedRepo): boolean {
+  return Boolean(
+    repo.claudeStatus ||
+      repo.claudeSummary ||
+      repo.readmeStatus ||
+      repo.readmeSummary ||
+      repo.readmeHeadings.length > 0
+  );
+}
+
+function isLowObservedContext(repo: ObservedRepo): boolean {
+  return (
+    classifyActivityTrend(repo) === "quiet" &&
+    !hasStructuredContext(repo) &&
+    !repo.isDirty &&
+    repo.todoCount === 0 &&
+    repo.fixmeCount === 0
+  );
+}
+
 function roleValue(role: ProjectRole | undefined): number {
   switch (role) {
     case "bet":
@@ -207,6 +290,7 @@ function computeActivation(repo: ObservedRepo, context: RepoDecisionContext, now
   const recencyDays = daysSince(repo.lastCommitAt, now);
   const staleness = classifyStaleness(recencyDays);
   const deadlineDays = daysUntil(context.deadline, now);
+  const activityTrend = classifyActivityTrend(repo);
 
   let score = 0;
 
@@ -234,6 +318,12 @@ function computeActivation(repo: ObservedRepo, context: RepoDecisionContext, now
     score += 8;
   }
 
+  if (activityTrend === "surging") {
+    score += 10;
+  } else if (activityTrend === "steady") {
+    score += 4;
+  }
+
   return clamp(score, 0, 100);
 }
 
@@ -254,6 +344,24 @@ function computeValue(repo: ObservedRepo, context: RepoDecisionContext): number 
     score += 1;
   }
 
+  if (repo.dependencies.length >= 5) {
+    score += 3;
+  } else if (repo.dependencies.length >= 2) {
+    score += 1;
+  }
+
+  if (hasOperationalSignals(repo)) {
+    score += 2;
+  }
+
+  if (hasStructuredContext(repo)) {
+    score += 2;
+  }
+
+  if (repo.readmeStatus) {
+    score += 1;
+  }
+
   return clamp(score, 0, 100);
 }
 
@@ -264,6 +372,7 @@ function computeReadiness(repo: ObservedRepo, context: RepoDecisionContext, now:
 
   const branchDrift = classifyBranchDrift(repo.branchCount);
   const recencyDays = daysSince(repo.lastCommitAt, now);
+  const activityTrend = classifyActivityTrend(repo);
 
   let score = 50;
 
@@ -281,6 +390,24 @@ function computeReadiness(repo: ObservedRepo, context: RepoDecisionContext, now:
 
   if (context.nextTaskKnown) {
     score += 12;
+  }
+
+  if (repo.claudeSummary || repo.readmeSummary) {
+    score += 4;
+  }
+
+  if (repo.claudeStatus || repo.readmeStatus) {
+    score += 4;
+  }
+
+  if (repo.workflowSignals.includes("ci")) {
+    score += 4;
+  }
+
+  if (activityTrend === "surging") {
+    score += 4;
+  } else if (activityTrend === "quiet" && !hasStructuredContext(repo)) {
+    score -= 8;
   }
 
   if (context.resumeCost !== undefined) {
@@ -327,6 +454,10 @@ function classifyDecisionState(
   }
 
   if (context.blocked && !hasActionableNextStep(repo, context)) {
+    return "focus-later";
+  }
+
+  if (isLowObservedContext(repo) && context.manualPriority === undefined && context.strategicValue === undefined) {
     return "focus-later";
   }
 
@@ -384,6 +515,7 @@ function createWhyNow(
   const reasons: string[] = [];
   const deadlineDays = daysUntil(context.deadline, now);
   const staleness = classifyStaleness(daysSince(repo.lastCommitAt, now));
+  const activityTrend = classifyActivityTrend(repo);
 
   if (decisionState === "focus-now") {
     reasons.push("eligible for immediate focus");
@@ -433,6 +565,18 @@ function createWhyNow(
     reasons.push("the repo is stale, but too valuable to leave cold");
   }
 
+  if (activityTrend === "surging") {
+    reasons.push("recent activity suggests momentum is worth preserving");
+  }
+
+  if (repo.workflowSignals.includes("ci")) {
+    reasons.push("automation signals make the execution path clearer");
+  }
+
+  if (repo.readmeStatus) {
+    reasons.push(`README status says ${repo.readmeStatus}`);
+  }
+
   return reasons;
 }
 
@@ -444,6 +588,7 @@ function createWhyNotNow(
 ): string[] {
   const reasons: string[] = [];
   const branchDrift = classifyBranchDrift(repo.branchCount);
+  const lowObservedContext = isLowObservedContext(repo);
 
   if (context.projectRole === "archive") {
     reasons.push("the repo is explicitly marked as archive");
@@ -467,12 +612,16 @@ function createWhyNotNow(
     reasons.push("branch drift raises the cost of resuming");
   }
 
-  if (vector.readiness < 35) {
+  if (vector.readiness < 35 || lowObservedContext) {
     reasons.push("readiness is too low for the next hour");
   }
 
   if (vector.value <= 5 && vector.activation <= 5) {
     reasons.push("current leverage is too low to compete for focus");
+  }
+
+  if (lowObservedContext) {
+    reasons.push("the repo is too quiet and underspecified to trust as the next focus");
   }
 
   return reasons;
@@ -520,6 +669,7 @@ function createProposalTitle(
   const deadlineDays = daysUntil(context.deadline, now);
   const staleness = classifyStaleness(daysSince(repo.lastCommitAt, now));
   const branchDrift = classifyBranchDrift(repo.branchCount);
+  const activityTrend = classifyActivityTrend(repo);
   const typeLabel = repo.projectType === "unknown" ? "repo" : `${repo.projectType} repo`;
 
   if (context.blocked && deadlineDays !== null && deadlineDays <= 7) {
@@ -544,6 +694,10 @@ function createProposalTitle(
 
   if (repo.isDirty && vector.readiness >= 50) {
     return "Turn the in-flight work into a clean checkpoint you can build on";
+  }
+
+  if (activityTrend === "surging" && repo.workflowSignals.includes("ci")) {
+    return "Preserve the current momentum while the repo still has a clear execution path";
   }
 
   if (staleness === "stale" && vector.value >= 50) {
@@ -595,6 +749,7 @@ function createProposalKey(
   const deadlineDays = daysUntil(context.deadline, now);
   const staleness = classifyStaleness(daysSince(repo.lastCommitAt, now));
   const branchDrift = classifyBranchDrift(repo.branchCount);
+  const activityTrend = classifyActivityTrend(repo);
 
   if (context.blocked && deadlineDays !== null && deadlineDays <= 7) {
     return "blocked-deadline";
@@ -618,6 +773,10 @@ function createProposalKey(
 
   if (repo.isDirty && vector.readiness >= 50) {
     return "checkpoint";
+  }
+
+  if (activityTrend === "surging" && repo.workflowSignals.includes("ci")) {
+    return "momentum-path";
   }
 
   if (staleness === "stale" && vector.value >= 50) {
@@ -833,6 +992,69 @@ function createEvidenceItems(
       source: "observed.repos.projectType",
       value: repo.projectType,
       confidence: 0.95
+    });
+  }
+
+  if (repo.primaryLanguage !== "unknown") {
+    items.push({
+      type: "primary_language",
+      source: "observed.repos.primaryLanguage",
+      value: repo.primaryLanguage,
+      confidence: 0.95
+    });
+  }
+
+  if (repo.commitActivity.last30d > 0 || repo.commitActivity.last90d > 0) {
+    items.push({
+      type: "commit_activity",
+      source: "observed.repos.commitActivity",
+      value: `${repo.commitActivity.last7d}/${repo.commitActivity.last30d}/${repo.commitActivity.last90d}`,
+      confidence: 0.9
+    });
+  }
+
+  if (repo.workflowSignals.length > 0) {
+    items.push({
+      type: "workflow_signals",
+      source: "observed.repos.workflowSignals",
+      value: repo.workflowSignals.join(","),
+      confidence: 0.9
+    });
+  }
+
+  if (repo.readmeStatus) {
+    items.push({
+      type: "readme_status",
+      source: "observed.repos.readmeStatus",
+      value: repo.readmeStatus,
+      confidence: 0.85
+    });
+  }
+
+  if (repo.claudeStatus) {
+    items.push({
+      type: "claude_status",
+      source: "observed.repos.claudeStatus",
+      value: repo.claudeStatus,
+      confidence: 0.9
+    });
+  }
+
+  if (repo.manifestVersion) {
+    items.push({
+      type: "manifest_version",
+      source: "observed.repos.manifestVersion",
+      value: repo.manifestVersion,
+      confidence: 0.9
+    });
+  }
+
+  if (repo.latestTag) {
+    items.push({
+      type: "latest_tag",
+      source: "observed.repos.latestTag",
+      value: repo.latestTag,
+      confidence: 0.9
     });
   }
 

@@ -82,9 +82,13 @@ Observed state is factual scanner output.
 Examples:
 
 - last commit date
+- commit activity windows
 - dirty working tree
 - branch count
 - project type
+- latest tag or manifest version
+- workflow signals
+- README / CLAUDE status and summaries
 - TODO/FIXME markers
 - CLAUDE.md presence
 
