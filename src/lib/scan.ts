@@ -2,7 +2,7 @@ import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join, parse, relative, resolve } from "node:path";
 import type {
   DecisionRepoConfig,
   ObservedRepo,
@@ -12,6 +12,7 @@ import type {
 const execFileAsync = promisify(execFile);
 const SIGNAL_FILES = ["README.md", "CLAUDE.md", "TODO.md"] as const;
 const README_HEADLINE_PATTERN = /^#\s+/;
+const README_STATUS_PATTERN = /^(?:status|state):\s*(.+)$/im;
 const CLAUDE_STATUS_PATTERN = /^status:\s*(.+)$/im;
 const CLAUDE_TECH_STACK_PATTERN = /^tech stack:\s*(.+)$/im;
 
@@ -201,6 +202,28 @@ function extractReadmeSummary(readme: string | null): string | null {
   return null;
 }
 
+function extractReadmeHeadings(readme: string | null): string[] {
+  if (!readme) {
+    return [];
+  }
+
+  return readme
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^##+\s+/.test(line))
+    .map((line) => line.replace(/^##+\s+/, "").trim())
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
+function extractReadmeStatus(readme: string | null): string | null {
+  if (!readme) {
+    return null;
+  }
+
+  return readme.match(README_STATUS_PATTERN)?.[1]?.trim() || null;
+}
+
 function extractPackageJsonDescription(packageJson: string | null): string | null {
   if (!packageJson) {
     return null;
@@ -214,12 +237,73 @@ function extractPackageJsonDescription(packageJson: string | null): string | nul
   }
 }
 
+function extractManifestVersion(
+  projectType: ObservedRepo["projectType"],
+  packageJson: string | null,
+  pyproject: string | null,
+  cargoToml: string | null,
+  goMod: string | null
+): string | null {
+  try {
+    if (projectType === "node" && packageJson) {
+      const parsed = JSON.parse(packageJson) as { version?: string };
+      return parsed.version?.trim() || null;
+    }
+
+    if (projectType === "python" && pyproject) {
+      const match = pyproject.match(/^version\s*=\s*"([^"]+)"$/m);
+      return match?.[1]?.trim() || null;
+    }
+
+    if (projectType === "rust" && cargoToml) {
+      const match = cargoToml.match(/^version\s*=\s*"([^"]+)"$/m);
+      return match?.[1]?.trim() || null;
+    }
+
+    if (projectType === "go" && goMod) {
+      const match = goMod.match(/^module\s+(.+)$/m);
+      return match?.[1]?.trim() || null;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
 function extractClaudeStatus(claude: string | null): string | null {
   if (!claude) {
     return null;
   }
 
   return claude.match(CLAUDE_STATUS_PATTERN)?.[1]?.trim() || null;
+}
+
+function extractClaudeSummary(claude: string | null): string | null {
+  if (!claude) {
+    return null;
+  }
+
+  const lines = claude
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  for (const line of lines) {
+    if (
+      /^#/.test(line) ||
+      CLAUDE_STATUS_PATTERN.test(line) ||
+      CLAUDE_TECH_STACK_PATTERN.test(line) ||
+      /^(?:[-*]\s+|\d+\.\s+|\[[ xX]\]\s+)/.test(line) ||
+      /^(?:TODO|FIXME)\b/i.test(line)
+    ) {
+      continue;
+    }
+
+    return line.slice(0, 280);
+  }
+
+  return null;
 }
 
 function extractClaudeTechStack(claude: string | null): string[] {
@@ -380,6 +464,57 @@ function mergeDependencies(...groups: string[][]): string[] {
   return [...new Set(groups.flat())].sort();
 }
 
+async function listWorkflowFiles(repoRoot: string): Promise<string[]> {
+  const workflowsDir = join(repoRoot, ".github", "workflows");
+
+  if (!(await pathExists(workflowsDir))) {
+    return [];
+  }
+
+  try {
+    const entries = await readdir(workflowsDir, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isFile() && (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml")))
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+function extractWorkflowNames(workflowFiles: string[]): string[] {
+  return workflowFiles
+    .map((fileName) => parse(fileName).name)
+    .filter(Boolean)
+    .slice(0, 12);
+}
+
+function extractWorkflowSignals(workflowFiles: string[]): string[] {
+  const signals = new Set<string>();
+
+  for (const fileName of workflowFiles) {
+    const lower = fileName.toLowerCase();
+
+    if (lower.includes("ci") || lower.includes("test") || lower.includes("checks")) {
+      signals.add("ci");
+    }
+
+    if (lower.includes("release") || lower.includes("publish")) {
+      signals.add("release");
+    }
+
+    if (lower.includes("deploy") || lower.includes("pages")) {
+      signals.add("deploy");
+    }
+
+    if (lower.includes("lint")) {
+      signals.add("lint");
+    }
+  }
+
+  return [...signals].sort();
+}
+
 async function countCommitsSince(repoRoot: string, since: string): Promise<number> {
   const output = await runGit(repoRoot, "rev-list", "--count", `--since=${since}`, "HEAD");
   const parsed = Number(output ?? "0");
@@ -395,6 +530,7 @@ async function inspectRepo(scanRoot: string, repoRoot: string): Promise<Observed
     rootCommit,
     latestTag,
     isDirty,
+    workflowFiles,
     hasReadme,
     hasClaude,
     primaryLanguage,
@@ -418,6 +554,7 @@ async function inspectRepo(scanRoot: string, repoRoot: string): Promise<Observed
       runGit(repoRoot, "rev-list", "--max-parents=0", "HEAD"),
       runGit(repoRoot, "describe", "--tags", "--abbrev=0"),
       isWorkingTreeDirty(repoRoot),
+      listWorkflowFiles(repoRoot),
       pathExists(join(repoRoot, "README.md")),
       pathExists(join(repoRoot, "CLAUDE.md")),
       detectPrimaryLanguage(repoRoot, projectType),
@@ -437,6 +574,13 @@ async function inspectRepo(scanRoot: string, repoRoot: string): Promise<Observed
 
   const sanitizedRoot = relative(scanRoot, repoRoot) || ".";
   const description = extractPackageJsonDescription(packageJsonContent) ?? extractReadmeSummary(readmeContent);
+  const manifestVersion = extractManifestVersion(
+    projectType,
+    packageJsonContent,
+    pyprojectContent,
+    cargoTomlContent,
+    goModContent
+  );
   const dependencies = mergeDependencies(
     readPackageDependencies(packageJsonContent),
     readPyprojectDependencies(pyprojectContent),
@@ -450,6 +594,7 @@ async function inspectRepo(scanRoot: string, repoRoot: string): Promise<Observed
     name: basename(repoRoot),
     root: sanitizedRoot,
     description,
+    manifestVersion,
     lastCommitAt,
     commitActivity: {
       last7d: commitsLast7d,
@@ -459,9 +604,16 @@ async function inspectRepo(scanRoot: string, repoRoot: string): Promise<Observed
     latestTag,
     branchCount: branchesOutput ? branchesOutput.split("\n").filter(Boolean).length : 0,
     isDirty,
+    hasGitHubWorkflows: workflowFiles.length > 0,
+    workflowCount: workflowFiles.length,
+    workflowNames: extractWorkflowNames(workflowFiles),
+    workflowSignals: extractWorkflowSignals(workflowFiles),
     hasReadme,
     hasClaude,
     readmeSummary: extractReadmeSummary(readmeContent),
+    readmeHeadings: extractReadmeHeadings(readmeContent),
+    readmeStatus: extractReadmeStatus(readmeContent),
+    claudeSummary: extractClaudeSummary(claudeContent),
     claudeStatus: extractClaudeStatus(claudeContent),
     claudeTechStack: extractClaudeTechStack(claudeContent),
     dependencies,

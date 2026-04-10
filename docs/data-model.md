@@ -38,15 +38,22 @@ Examples:
 
 - repo name
 - repo description
+- manifest version when available
 - last commit date
 - commit activity windows
 - latest tag
 - dirty working tree status
+- workflow presence and workflow count
+- workflow names
+- workflow intent signals
 - branch count
 - project type inferred from common manifests
 - primary language
 - dependency names from common manifests
 - README summary
+- README headings
+- README status when explicitly present
+- CLAUDE summary
 - structured CLAUDE status and tech stack when explicitly present
 - CLAUDE.md presence
 - TODO/FIXME counts across tracked guidance files
