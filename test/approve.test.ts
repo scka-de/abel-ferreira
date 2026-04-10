@@ -632,4 +632,128 @@ describe("approve command", () => {
     // The approve fails because the proposal doesn't exist in derived state
     expect(result.ok).toBe(false);
   });
+
+  test("rejects re-accepting a proposal that is currently postponed", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "abel-ferreira.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const proposalId = derived.recommendations[0].proposalId;
+
+    // Postpone the proposal
+    await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", proposalId, "postponed", "--expires", "2099-01-01"]
+    });
+
+    // Re-accepting a postponed (active) proposal must be blocked
+    const result = await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", proposalId, "accepted"]
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.summary).toContain("already postponed");
+  });
+
+  test("auto-ages an accepted proposal when its repo disappears from observed state", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-approve-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: urgent\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n");
+
+    const config = {
+      version: 1,
+      scan: { roots: ["../sources"] },
+      paths: {
+        observedCurrent: "state/observed/current.json",
+        derivedCurrent: "state/derived/current.json",
+        approvedCurrent: "state/approved/current.json",
+        snapshotsDir: "snapshots",
+        siteDir: "site"
+      }
+    };
+
+    await writeFile(
+      join(decisionRepoDir, "abel-ferreira.config.json"),
+      JSON.stringify(config, null, 2) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const alphaProposalId = derived.recommendations.find(
+      (r: { repoName: string }) => r.repoName === "alpha"
+    )?.proposalId;
+
+    // Accept alpha's proposal
+    await approveCommand.run({
+      cwd: baseDir,
+      args: ["decision-repo", alphaProposalId, "accepted"]
+    });
+
+    // Reconfigure scan to exclude alpha — simulate repo being removed
+    await writeFile(
+      join(decisionRepoDir, "abel-ferreira.config.json"),
+      JSON.stringify({ ...config, scan: { roots: ["../sources/beta"] } }, null, 2) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const approved = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/approved/current.json"), "utf8")
+    );
+
+    const alphaRecord = approved.proposals.find(
+      (p: { proposalId: string }) => p.proposalId === alphaProposalId
+    );
+
+    expect(alphaRecord).toBeDefined();
+    expect(alphaRecord.state).toBe("outdated");
+    expect(alphaRecord.completedAt).toBeDefined();
+  });
 });

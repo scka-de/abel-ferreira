@@ -154,6 +154,15 @@ describe("computeActiveSuppressions", () => {
     expect(result.has("repo-a:fixme")).toBe(true);
   });
 
+  test("postponed proposal with unparseable expiresAt suppresses indefinitely", () => {
+    const snapshot = makeSnapshot([makeApproved({ state: "postponed", expiresAt: "not-a-date" })]);
+    const result = computeActiveSuppressions(snapshot, new Date());
+
+    // Invalid date — NaN path — should suppress rather than silently expire
+    expect(result.size).toBe(1);
+    expect(result.has("repo-a:fixme")).toBe(true);
+  });
+
   test("does not suppress terminal proposals", () => {
     const snapshot = makeSnapshot([
       makeApproved({ state: "completed" }),
