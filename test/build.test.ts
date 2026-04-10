@@ -307,8 +307,47 @@ describe("build command", () => {
       args: [decisionRepoDir, derived.recommendations[0].proposalId, "accepted"]
     });
 
+    await mkdir(join(sourcesDir, "alpha", ".github", "workflows"), { recursive: true });
+    await writeFile(
+      join(sourcesDir, "alpha", "README.md"),
+      [
+        "# Alpha",
+        "",
+        "Operational path for the current release.",
+        "",
+        "Status: active",
+        "",
+        "## Runbook",
+        "",
+        "Ship the next cut."
+      ].join("\n"),
+      "utf8"
+    );
     await writeFile(join(sourcesDir, "alpha", "TODO.md"), "TODO: overtake beta\n", "utf8");
-    await commitAll(join(sourcesDir, "alpha"), "Add alpha todo");
+    await writeFile(
+      join(sourcesDir, "alpha", "package.json"),
+      JSON.stringify(
+        {
+          name: "alpha",
+          version: "0.1.0",
+          dependencies: {
+            zod: "^3.0.0",
+            hono: "^4.0.0"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+    await writeFile(
+      join(sourcesDir, "alpha", "CLAUDE.md"),
+      ["Status: active", "Tech stack: Bun, TypeScript", "", "Current release push."].join("\n"),
+      "utf8"
+    );
+    await writeFile(join(sourcesDir, "alpha", ".github/workflows/ci.yml"), "name: ci\n", "utf8");
+    await writeFile(join(sourcesDir, "alpha", ".github/workflows/release.yml"), "name: release\n", "utf8");
+    await commitAll(join(sourcesDir, "alpha"), "Add alpha release path");
 
     await scanCommand.run({ cwd: decisionRepoDir, args: [] });
     await decideCommand.run({ cwd: decisionRepoDir, args: [] });

@@ -12,7 +12,9 @@ export type DecideFixtureName =
   | "quiet-high-upside"
   | "maturity-spectrum"
   | "lifecycle-spectrum"
-  | "signal-quality-spectrum";
+  | "signal-quality-spectrum"
+  | "momentum-vs-noise"
+  | "underspecified-vs-clear";
 
 export async function createGitRepo(
   root: string,
@@ -154,6 +156,105 @@ export async function createDecideFixturePortfolio(
       "misleading-signals",
       "# Misleading Signals\n\nThis repo documents TODO and FIXME examples in prose.\n"
     );
+  }
+
+  if (fixtureName === "momentum-vs-noise") {
+    const alpha = await createGitRepo(
+      sourcesDir,
+      "alpha",
+      [
+        "# Alpha",
+        "",
+        "Operational release path for the product.",
+        "",
+        "Status: active",
+        "",
+        "## Runbook",
+        "",
+        "Ship the current release safely."
+      ].join("\n")
+    );
+    await writeRepoFile(
+      alpha,
+      "package.json",
+      JSON.stringify(
+        {
+          name: "alpha",
+          version: "0.1.0",
+          dependencies: {
+            zod: "^3.0.0",
+            hono: "^4.0.0"
+          },
+          devDependencies: {
+            typescript: "^5.0.0",
+            vitest: "^1.0.0"
+          }
+        },
+        null,
+        2
+      ) + "\n"
+    );
+    await writeRepoFile(
+      alpha,
+      "CLAUDE.md",
+      ["Status: active", "Tech stack: Bun, TypeScript", "", "Current release train."].join("\n")
+    );
+    await mkdir(join(alpha, ".github", "workflows"), { recursive: true });
+    await writeRepoFile(alpha, ".github/workflows/ci.yml", "name: ci\n");
+    await writeRepoFile(alpha, ".github/workflows/release.yml", "name: release\n");
+    await writeRepoFile(alpha, "TODO.md", "TODO: land release checklist\n");
+    await execFileAsync("git", ["-C", alpha, "add", "."]);
+    await execFileAsync("git", ["-C", alpha, "commit", "-m", "Prepare release path"]);
+    await execFileAsync("git", ["-C", alpha, "tag", "v0.1.0"]);
+
+    const beta = await createGitRepo(sourcesDir, "beta", "# Beta\n\nTODO: clean up docs\n");
+    await writeRepoFile(beta, "TODO.md", "TODO: follow up later\n");
+  }
+
+  if (fixtureName === "underspecified-vs-clear") {
+    await createGitRepoWithCommitDate(
+      sourcesDir,
+      "alpha",
+      "# Alpha\n",
+      "2025-01-01T12:00:00.000Z"
+    );
+
+    const beta = await createGitRepo(
+      sourcesDir,
+      "beta",
+      [
+        "# Beta",
+        "",
+        "Reliable current path for the builder workflow.",
+        "",
+        "Status: active",
+        "",
+        "## Runbook",
+        "",
+        "Keep the current path stable."
+      ].join("\n")
+    );
+    await writeRepoFile(
+      beta,
+      "package.json",
+      JSON.stringify(
+        {
+          name: "beta",
+          version: "0.2.0",
+          dependencies: {
+            zod: "^3.0.0",
+            typescript: "^5.0.0"
+          }
+        },
+        null,
+        2
+      ) + "\n"
+    );
+    await mkdir(join(beta, ".github", "workflows"), { recursive: true });
+    await writeRepoFile(beta, ".github/workflows/ci.yml", "name: ci\n");
+    await execFileAsync("git", ["-C", beta, "add", "."]);
+    await execFileAsync("git", ["-C", beta, "commit", "-m", "Add structured context"]);
+    await execFileAsync("git", ["-C", beta, "tag", "v0.2.0"]);
   }
 
   return { decisionRepoDir, sourcesDir };
