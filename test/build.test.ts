@@ -37,6 +37,11 @@ async function createBranch(repoDir: string, branchName: string): Promise<void> 
   await execFileAsync("git", ["-C", repoDir, "branch", branchName]);
 }
 
+async function commitAll(repoDir: string, message: string): Promise<void> {
+  await execFileAsync("git", ["-C", repoDir, "add", "."]);
+  await execFileAsync("git", ["-C", repoDir, "commit", "-m", message]);
+}
+
 describe("build command", () => {
   test("generates a static dashboard from current state", async () => {
     const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
@@ -102,6 +107,8 @@ describe("build command", () => {
     expect(html).toContain("high drift");
     expect(html).toContain("project_type");
     expect(html).toContain("Working tree");
+    expect(html).toContain("Decision timeline");
+    expect(html).toContain("Delta");
   });
 
   test("build works before any approval is recorded", async () => {
@@ -188,5 +195,114 @@ describe("build command", () => {
     const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
     expect(html).toContain('colspan="10"');
     expect(html).toContain("No repos scanned yet.");
+  });
+
+  test("renders historical timeline entries from snapshots", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    const alpha = await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: {
+            roots: ["../sources"]
+          },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    await writeFile(join(alpha, "TODO.md"), "TODO: tighten the release loop\n", "utf8");
+    await commitAll(alpha, "Add tracked todo");
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+    await buildCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
+    const timelineMatches = html.match(/<tr>\s*<td>.*?<\/td>\s*<td>alpha<\/td>/g) ?? [];
+
+    expect(html).toContain("Decision timeline");
+    expect(timelineMatches.length).toBeGreaterThan(1);
+    expect(html).toContain("latest recorded state");
+    expect(html).toContain("no material change captured");
+  });
+
+  test("renders timeline deltas when focus or counts change", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n\nTODO: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: {
+            roots: ["../sources"]
+          },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    await approveCommand.run({
+      cwd: decisionRepoDir,
+      args: [decisionRepoDir, derived.recommendations[0].proposalId, "accepted"]
+    });
+
+    await writeFile(join(sourcesDir, "alpha", "TODO.md"), "TODO: overtake beta\n", "utf8");
+    await commitAll(join(sourcesDir, "alpha"), "Add alpha todo");
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+    await buildCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
+    expect(html).toContain("top focus changed to");
+    expect(html).toContain("approved +1");
   });
 });
