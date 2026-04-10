@@ -19,6 +19,12 @@ export interface CommandDefinition {
   run(context: CommandContext): Promise<CommandResult>;
 }
 
+export interface HooksConfig {
+  /** Shell command to run after a proposal is accepted. Supports template variables:
+   * {repoName}, {repoPath}, {title}, {proposalClass}, {whyNow} */
+  onApprove?: string;
+}
+
 export interface DecisionRepoConfig {
   version: 1;
   scan: {
@@ -27,6 +33,7 @@ export interface DecisionRepoConfig {
   decision: {
     repos: Record<string, RepoDecisionContext>;
   };
+  hooks?: HooksConfig;
   paths: {
     observedCurrent: string;
     derivedCurrent: string;
@@ -49,6 +56,8 @@ export interface RepoDecisionContext {
   blocked?: boolean;
   doNotFocusBefore?: string;
   projectRole?: ProjectRole;
+  /** Repo names/ids this repo depends on. Used to adjust readiness scoring. */
+  dependsOn?: string[];
 }
 
 export interface ObservedRepo {
@@ -107,6 +116,7 @@ export interface ProposalEvidence {
 export type ProposalState =
   | "suggested"
   | "accepted"
+  | "completed"
   | "dismissed"
   | "postponed"
   | "outdated"
@@ -120,6 +130,13 @@ export type ComparisonDimension =
   | "activation"
   | "deadline"
   | "execution-path";
+
+export interface ProposalSuppressionStatus {
+  isSuppressed: boolean;
+  reason?: ProposalState;
+  activeProposalId?: string;
+  expiresAt?: string;
+}
 
 export interface Recommendation {
   repoId: string;
@@ -142,6 +159,8 @@ export interface Recommendation {
   evidence: ProposalEvidence;
   proposalId: string;
   proposalTitle: string;
+  suppressionStatus?: ProposalSuppressionStatus;
+  confidenceLevel: "high" | "medium" | "low";
 }
 
 export interface TopFocusAlternative {
@@ -158,12 +177,22 @@ export interface TopFocusContext {
   whyNotNext: TopFocusAlternative[];
 }
 
+export interface SuppressedProposalEntry {
+  proposalId: string;
+  repoId: string;
+  proposalClass: string;
+  /** Only accepted and postponed proposals produce active suppressions. */
+  reason: "accepted" | "postponed";
+  suppressedUntil?: string;
+}
+
 export interface DerivedStateSnapshot {
   version: 1;
   generatedAt: string;
   recommendationCount: number;
   recommendations: Recommendation[];
   topFocusContext: TopFocusContext | null;
+  suppressedProposals: SuppressedProposalEntry[];
 }
 
 export interface ApprovedProposalRecord {
@@ -171,9 +200,13 @@ export interface ApprovedProposalRecord {
   repoId: string;
   repoName: string;
   title: string;
+  proposalClass: string;
   state: ProposalState;
   decidedAt: string;
   rationale: string;
+  expiresAt?: string;
+  completedAt?: string;
+  supersededBy?: string;
 }
 
 export interface ApprovedStateSnapshot {

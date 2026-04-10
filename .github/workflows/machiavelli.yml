@@ -1,0 +1,95 @@
+name: Machiavelli
+
+# Copy this workflow to your decision repo to run the portfolio intelligence loop
+# automatically on a schedule and publish the dashboard to GitHub Pages.
+#
+# Required: enable GitHub Pages in repo settings (source: GitHub Actions).
+# Optional: set MACHIAVELLI_APPROVE_BYPASS=true to skip approval gate in CI
+#           (not recommended — approval is part of the trust model).
+
+on:
+  schedule:
+    # Runs daily at 07:00 UTC. Adjust to your timezone.
+    - cron: "0 7 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip_decide:
+        description: "Skip decide step (only rebuild dashboard)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: machiavelli-pages
+  cancel-in-progress: false
+
+jobs:
+  scan-decide-build:
+    name: Scan → Decide → Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history needed to compute commit activity signals
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install Machiavelli
+        run: bun install
+
+      - name: Configure git
+        run: |
+          git config user.name "Machiavelli Bot"
+          git config user.email "machiavelli@users.noreply.github.com"
+
+      - name: Scan portfolio
+        run: bun run src/cli.ts scan
+        env:
+          # Make git available to scan command across repo roots.
+          # If your repos are on disk alongside the decision repo, adjust paths
+          # in machiavelli.config.json instead.
+          GIT_DISCOVERY_ACROSS_FILESYSTEM: 1
+
+      - name: Decide (rank recommendations)
+        if: ${{ github.event.inputs.skip_decide != 'true' }}
+        run: bun run src/cli.ts decide
+        # NOTE: decide reads existing approved state and respects open proposals.
+        # The automation does NOT approve proposals — that requires human action.
+
+      - name: Build dashboard
+        run: bun run src/cli.ts build
+
+      - name: Commit state snapshots
+        run: |
+          git add state/ snapshots/ site/ || true
+          git diff --cached --quiet || git commit -m "chore: machiavelli snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: scan-decide-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

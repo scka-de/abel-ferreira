@@ -14,7 +14,12 @@ export type DecideFixtureName =
   | "lifecycle-spectrum"
   | "signal-quality-spectrum"
   | "momentum-vs-noise"
-  | "underspecified-vs-clear";
+  | "underspecified-vs-clear"
+  | "accepted-proposal-suppresses-rescore"
+  | "maintenance-heavy"
+  | "dormant-but-strategic"
+  | "noisy-low-value"
+  | "dependency-graph";
 
 export async function createGitRepo(
   root: string,
@@ -255,6 +260,83 @@ export async function createDecideFixturePortfolio(
     await execFileAsync("git", ["-C", beta, "add", "."]);
     await execFileAsync("git", ["-C", beta, "commit", "-m", "Add structured context"]);
     await execFileAsync("git", ["-C", beta, "tag", "v0.2.0"]);
+  }
+
+  if (fixtureName === "accepted-proposal-suppresses-rescore") {
+    // alpha has a FIXME — should win focus-now and get a fixme proposal class
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: ship the thing\n");
+    // beta is a plain repo — will lose to alpha but won't be suppressed
+    await createGitRepo(sourcesDir, "beta", "# Beta\n");
+  }
+
+  if (fixtureName === "maintenance-heavy") {
+    // repo that is actively maintained but low strategic value — should surface as maintenance-class
+    const coreLib = await createGitRepo(sourcesDir, "core-lib", "# Core Lib\n\nStatus: stable\n");
+    await writeRepoFile(coreLib, "TODO.md", "TODO: bump deps\nTODO: patch security advisory\nTODO: update docs\n");
+    await writeRepoFile(coreLib, "package.json", JSON.stringify({ name: "core-lib", version: "2.1.0" }, null, 2) + "\n");
+    await execFileAsync("git", ["-C", coreLib, "add", "."]);
+    await execFileAsync("git", ["-C", coreLib, "commit", "-m", "Maintenance round"]);
+
+    // high-value bet alongside — should win over maintenance
+    await createGitRepo(sourcesDir, "new-product", "# New Product\n");
+  }
+
+  if (fixtureName === "dormant-but-strategic") {
+    // repo that hasn't been touched in months but is marked as a strategic bet
+    await createGitRepoWithCommitDate(
+      sourcesDir,
+      "strategic-dormant",
+      "# Strategic Dormant\n\nStatus: parked\n",
+      "2024-08-01T12:00:00.000Z"
+    );
+    // active but low-value repo to compare against
+    const activeRepo = await createGitRepo(sourcesDir, "active-low-value", "# Active Low Value\n");
+    await writeRepoFile(activeRepo, "TODO.md", "TODO: minor cleanup\n");
+  }
+
+  if (fixtureName === "noisy-low-value") {
+    // repo that has many TODOs and FIXMEs but low strategic value — should not dominate
+    const noisy = await createGitRepo(
+      sourcesDir,
+      "noisy-repo",
+      "# Noisy Repo\n\nThis is a legacy experiment. TODO and FIXME are all over the codebase.\n"
+    );
+    await writeRepoFile(
+      noisy,
+      "TODO.md",
+      "TODO: cleanup\nTODO: refactor\nTODO: rename\nTODO: remove\nFIXME: broken\nFIXME: stale\n"
+    );
+    // clean high-value repo with explicit context
+    const highValue = await createGitRepo(
+      sourcesDir,
+      "clean-bet",
+      "# Clean Bet\n\nStatus: active\n\n## Runbook\n\nShip the next iteration.\n"
+    );
+    await writeRepoFile(
+      highValue,
+      "CLAUDE.md",
+      "Status: active\nTech stack: Bun, TypeScript\n\nCurrent release window.\n"
+    );
+    await execFileAsync("git", ["-C", highValue, "add", "."]);
+    await execFileAsync("git", ["-C", highValue, "commit", "-m", "Add context"]);
+  }
+
+  if (fixtureName === "dependency-graph") {
+    // core-lib: low-readiness upstream dependency (no context, no tasks)
+    await createGitRepo(sourcesDir, "core-lib", "# Core Lib\n");
+    // main-product: high-value, depends on core-lib
+    const mainProduct = await createGitRepo(
+      sourcesDir,
+      "main-product",
+      "# Main Product\n\nStatus: active\n\n## Runbook\n\nShip the next release.\n"
+    );
+    await writeRepoFile(
+      mainProduct,
+      "CLAUDE.md",
+      "Status: active\nTech stack: Bun, TypeScript\n\nThe flagship product.\n"
+    );
+    await execFileAsync("git", ["-C", mainProduct, "add", "."]);
+    await execFileAsync("git", ["-C", mainProduct, "commit", "-m", "Add context"]);
   }
 
   return { decisionRepoDir, sourcesDir };

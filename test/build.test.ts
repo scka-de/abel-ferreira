@@ -105,10 +105,10 @@ describe("build command", () => {
     expect(html).toContain("What should I work on next?");
     expect(html).toContain("alpha");
     expect(html).toContain("accepted");
-    expect(html).toContain("Decision state:");
+    expect(html).toContain("Proposal lifecycle");
     expect(html).toContain("Proposal class:");
-    expect(html).toContain("Comparison wins:");
-    expect(html).toContain("Beats on:");
+    expect(html).toContain("Wins:");
+    expect(html).toContain("beats on");
     expect(html).toContain("focus-now");
     expect(html).toContain("Why now:");
     expect(html).toContain("Why not the next options:");
@@ -167,7 +167,7 @@ describe("build command", () => {
     expect(html).toContain("suggested");
     expect(html).toContain("focus-now");
     expect(html).toContain("Proposal class:");
-    expect(html).toContain("Comparison wins:");
+    expect(html).toContain("Wins:");
     expect(html).toContain("Why now:");
     expect(html).toContain("No approved decisions recorded yet.");
   });
@@ -260,6 +260,154 @@ describe("build command", () => {
     expect(timelineMatches.length).toBeGreaterThan(1);
     expect(html).toContain("latest recorded state");
     expect(html).toContain("no material change captured");
+  });
+
+  test("renders proposal lifecycle section with open bucket for accepted proposals", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+
+    await approveCommand.run({
+      cwd: decisionRepoDir,
+      args: [decisionRepoDir, derived.recommendations[0].proposalId, "accepted"]
+    });
+
+    await buildCommand.run({ cwd: decisionRepoDir, args: [] });
+    const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
+
+    expect(html).toContain("Proposal lifecycle");
+    expect(html).toContain("Open (1)");
+    expect(html).toContain("state-accepted");
+    expect(html).toContain("Working on now");
+  });
+
+  test("renders suppression badge on cards when proposal is open", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: ship\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derived = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    await approveCommand.run({
+      cwd: decisionRepoDir,
+      args: [decisionRepoDir, derived.recommendations[0].proposalId, "accepted"]
+    });
+
+    // Re-decide so suppression is baked into derived state
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+    await buildCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
+
+    expect(html).toContain("badge-suppressed");
+    expect(html).toContain("open proposal");
+    expect(html).toContain("card-suppressed");
+  });
+
+  test("renders confidence level badges on recommendation cards", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-build-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: ship\n");
+
+    await writeFile(
+      join(decisionRepoDir, "machiavelli.config.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          scan: { roots: ["../sources"] },
+          decision: { repos: { alpha: { strategicValue: 5, nextTaskKnown: true } } },
+          paths: {
+            observedCurrent: "state/observed/current.json",
+            derivedCurrent: "state/derived/current.json",
+            approvedCurrent: "state/approved/current.json",
+            snapshotsDir: "snapshots",
+            siteDir: "site"
+          }
+        },
+        null,
+        2
+      ) + "\n",
+      "utf8"
+    );
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+    await buildCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
+
+    expect(html).toContain("badge-confidence");
+    expect(html).toContain("confidence");
   });
 
   test("renders timeline deltas when focus or counts change", async () => {

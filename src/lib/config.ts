@@ -11,6 +11,7 @@ function normalizeConfig(parsed: Partial<DecisionRepoConfig>): DecisionRepoConfi
     decision: {
       repos: parsed.decision?.repos ?? {}
     },
+    hooks: parsed.hooks,
     paths: {
       observedCurrent: parsed.paths?.observedCurrent ?? "state/observed/current.json",
       derivedCurrent: parsed.paths?.derivedCurrent ?? "state/derived/current.json",
