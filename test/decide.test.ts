@@ -1,16 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { execFile } from "node:child_process";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { decideCommand } from "../src/commands/decide.ts";
 import { initCommand } from "../src/commands/init.ts";
 import type { ObservedStateSnapshot } from "../src/contracts/types.ts";
 import { createDerivedState } from "../src/lib/decide.ts";
 import { scanCommand } from "../src/commands/scan.ts";
-
-const execFileAsync = promisify(execFile);
+import {
+  createDecideFixturePortfolio,
+  createGitRepo,
+  createGitRepoWithCommitDate,
+  writeDecisionRepoConfig,
+  writeRepoFile
+} from "./support/fixture-portfolio.ts";
 const cleanupDirs: string[] = [];
 
 afterEach(async () => {
@@ -18,77 +21,6 @@ afterEach(async () => {
     cleanupDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))
   );
 });
-
-async function createGitRepo(root: string, name: string, readmeContent: string): Promise<string> {
-  const repoDir = join(root, name);
-
-  await mkdir(repoDir, { recursive: true });
-  await execFileAsync("git", ["init", repoDir]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "Machiavelli Test"]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
-  await writeFile(join(repoDir, "README.md"), readmeContent, "utf8");
-  await execFileAsync("git", ["-C", repoDir, "add", "README.md"]);
-  await execFileAsync("git", ["-C", repoDir, "commit", "-m", "Initial commit"]);
-
-  return repoDir;
-}
-
-async function createGitRepoWithCommitDate(
-  root: string,
-  name: string,
-  readmeContent: string,
-  commitDate: string
-): Promise<string> {
-  const repoDir = join(root, name);
-
-  await mkdir(repoDir, { recursive: true });
-  await execFileAsync("git", ["init", repoDir]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.name", "Machiavelli Test"]);
-  await execFileAsync("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
-  await writeFile(join(repoDir, "README.md"), readmeContent, "utf8");
-  await execFileAsync("git", ["-C", repoDir, "add", "README.md"]);
-  await execFileAsync("git", ["-C", repoDir, "commit", "-m", "Initial commit"], {
-    env: {
-      ...process.env,
-      GIT_AUTHOR_DATE: commitDate,
-      GIT_COMMITTER_DATE: commitDate
-    }
-  });
-
-  return repoDir;
-}
-
-async function writeRepoFile(repoDir: string, relativePath: string, content: string): Promise<void> {
-  await writeFile(join(repoDir, relativePath), content, "utf8");
-}
-
-async function writeDecisionRepoConfig(decisionRepoDir: string): Promise<void> {
-  await writeFile(
-    join(decisionRepoDir, "machiavelli.config.json"),
-    JSON.stringify(
-      {
-        version: 1,
-        scan: {
-          roots: ["../sources"]
-        },
-        paths: {
-          observedCurrent: "state/observed/current.json",
-          derivedCurrent: "state/derived/current.json",
-          approvedCurrent: "state/approved/current.json",
-          snapshotsDir: "snapshots",
-          siteDir: "site"
-        }
-      },
-      null,
-      2
-    ) + "\n",
-    "utf8"
-  );
-}
-
-async function createBranch(repoDir: string, branchName: string): Promise<void> {
-  await execFileAsync("git", ["-C", repoDir, "branch", branchName]);
-}
 
 describe("decide command", () => {
   test("derives ranked recommendations from observed state", async () => {
@@ -114,6 +46,10 @@ describe("decide command", () => {
 
     expect(result.ok).toBe(true);
     expect(result.summary).toContain("Top focus: alpha");
+    expect(result.summary).toContain("Why now:");
+    expect(result.summary).toContain("Why not next:");
+    expect(result.summary).toContain("beta");
+    expect(result.nextStep).toContain("Proposal:");
 
     const derivedCurrent = JSON.parse(
       await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
@@ -122,6 +58,11 @@ describe("decide command", () => {
     expect(derivedCurrent.recommendationCount).toBe(2);
     expect(derivedCurrent.recommendations[0].repoName).toBe("alpha");
     expect(derivedCurrent.recommendations[0].evidence.items.length).toBeGreaterThan(0);
+    expect(derivedCurrent.recommendations[0].whyNow.length).toBeGreaterThan(0);
+    expect(derivedCurrent.recommendations[0].proposalClass).toBeTruthy();
+    expect(derivedCurrent.recommendations[0].comparisonWins).toBeGreaterThanOrEqual(0);
+    expect(Array.isArray(derivedCurrent.recommendations[0].beatsOn)).toBe(true);
+    expect(derivedCurrent.topFocusContext.repoName).toBe("alpha");
   });
 
   test("prioritizes dirty repos and emits a checkpoint-focused proposal", async () => {
@@ -192,7 +133,18 @@ describe("decide command", () => {
       ]
     };
 
-    const derived = createDerivedState(observed);
+    const derived = createDerivedState(observed, {
+      version: 1,
+      scan: { roots: [] },
+      decision: { repos: {} },
+      paths: {
+        observedCurrent: "state/observed/current.json",
+        derivedCurrent: "state/derived/current.json",
+        approvedCurrent: "state/approved/current.json",
+        snapshotsDir: "snapshots",
+        siteDir: "site"
+      }
+    });
 
     expect(derived.recommendations.map((entry) => entry.repoName)).toEqual(["alpha", "beta"]);
   });
@@ -231,7 +183,7 @@ describe("decide command", () => {
     ).toBe(true);
   });
 
-  test("combines stale state with TODO signals in proposal wording", async () => {
+  test("prioritizes high-value repos over noisier repos when manual context says they matter", async () => {
     const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
     cleanupDirs.push(baseDir);
 
@@ -240,14 +192,16 @@ describe("decide command", () => {
 
     await mkdir(sourcesDir, { recursive: true });
     await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
-    await createGitRepoWithCommitDate(
-      sourcesDir,
-      "archive",
-      "# Archive\n\nTODO: restart the release loop\n",
-      "2025-01-01T12:00:00.000Z"
-    );
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: tidy docs\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n");
 
-    await writeDecisionRepoConfig(decisionRepoDir);
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      beta: {
+        manualPriority: 5,
+        strategicValue: 5,
+        projectRole: "bet"
+      }
+    });
     await scanCommand.run({ cwd: decisionRepoDir, args: [] });
     await decideCommand.run({ cwd: decisionRepoDir, args: [] });
 
@@ -256,60 +210,34 @@ describe("decide command", () => {
     );
     const recommendation = derivedCurrent.recommendations[0];
 
-    expect(recommendation.proposalTitle).toContain("choosing one TODO");
-  });
-
-  test("uses a branch-drift proposal when multiple branches accumulate", async () => {
-    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
-    cleanupDirs.push(baseDir);
-
-    const decisionRepoDir = join(baseDir, "decision-repo");
-    const sourcesDir = join(baseDir, "sources");
-
-    await mkdir(sourcesDir, { recursive: true });
-    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
-
-    const repoDir = await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
-    await createBranch(repoDir, "experiment-a");
-    await createBranch(repoDir, "experiment-b");
-    await createBranch(repoDir, "experiment-c");
-
-    await writeDecisionRepoConfig(decisionRepoDir);
-    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
-    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
-
-    const derivedCurrent = JSON.parse(
-      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
-    );
-    const recommendation = derivedCurrent.recommendations[0];
-
-    expect(recommendation.proposalTitle).toContain("Collapse branch drift");
-    expect(recommendation.summary).toContain("high branch drift");
+    expect(recommendation.repoName).toBe("beta");
     expect(
       recommendation.evidence.items.some(
         (item: { type: string; value: string }) =>
-          item.type === "branch_drift" && item.value === "high"
+          item.type === "manual_priority" && item.value === "5"
       )
     ).toBe(true);
   });
 
-  test("combines dirty state with branch drift in proposal wording", async () => {
+  test("uses a deadline-aware proposal when a near-term deadline exists", async () => {
     const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
     cleanupDirs.push(baseDir);
 
     const decisionRepoDir = join(baseDir, "decision-repo");
     const sourcesDir = join(baseDir, "sources");
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
     await mkdir(sourcesDir, { recursive: true });
     await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n\nTODO: ship\n");
 
-    const repoDir = await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
-    await createBranch(repoDir, "experiment-a");
-    await createBranch(repoDir, "experiment-b");
-    await createBranch(repoDir, "experiment-c");
-    await writeRepoFile(repoDir, "package.json", '{ "name": "alpha" }\n');
-
-    await writeDecisionRepoConfig(decisionRepoDir);
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      alpha: {
+        deadline: tomorrow,
+        strategicValue: 4
+      }
+    });
     await scanCommand.run({ cwd: decisionRepoDir, args: [] });
     await decideCommand.run({ cwd: decisionRepoDir, args: [] });
 
@@ -318,8 +246,100 @@ describe("decide command", () => {
     );
     const recommendation = derivedCurrent.recommendations[0];
 
-    expect(recommendation.proposalTitle).toContain("Stabilize the in-flight work");
-    expect(recommendation.proposalTitle).toContain("competing directions");
+    expect(recommendation.repoName).toBe("alpha");
+    expect(recommendation.proposalTitle).toContain("deadline");
+    expect(
+      recommendation.evidence.items.some(
+        (item: { type: string; value: string }) =>
+          item.type === "deadline" && item.value === tomorrow
+      )
+    ).toBe(true);
+  });
+
+  test("deprioritizes blocked repos when another repo is ready to move", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "blocked-vs-ready");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      alpha: {
+        manualPriority: 5,
+        strategicValue: 5,
+        blocked: true
+      },
+      beta: {
+        manualPriority: 3,
+        strategicValue: 3
+      }
+    });
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const recommendation = derivedCurrent.recommendations[0];
+
+    expect(recommendation.repoName).toBe("beta");
+    expect(recommendation.comparisonWins).toBeGreaterThanOrEqual(0);
+    expect(derivedCurrent.recommendations[1].repoName).toBe("alpha");
+    expect(derivedCurrent.recommendations[0].decisionState).toBe("focus-now");
+    expect(derivedCurrent.recommendations[1].decisionState).toBe("focus-later");
+    expect(
+      derivedCurrent.recommendations[1].evidence.items.some(
+        (item: { type: string; value: string }) =>
+          item.type === "blocked" && item.value === "true"
+      )
+    ).toBe(true);
+  });
+
+  test("keeps blocked repos in focus-now when a local next task is explicitly known", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      alpha: {
+        blocked: true,
+        nextTaskKnown: true,
+        strategicValue: 5,
+        manualPriority: 5
+      },
+      beta: {
+        strategicValue: 1,
+        manualPriority: 1
+      }
+    });
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const alphaRecommendation = derivedCurrent.recommendations.find(
+      (entry: { repoName: string }) => entry.repoName === "alpha"
+    );
+
+    expect(alphaRecommendation.decisionState).toBe("focus-now");
+    expect(alphaRecommendation.proposalClass).toBe("blocked-actionable");
+    expect(Array.isArray(alphaRecommendation.beatsOn)).toBe(true);
+    expect(alphaRecommendation.proposalTitle).toContain("local step");
+    expect(alphaRecommendation.whyNotNow).toContain("the repo is blocked by an external dependency");
+    expect(
+      alphaRecommendation.evidence.items.some(
+        (item: { type: string; value: string }) =>
+          item.type === "next_task_known" && item.value === "true"
+      )
+    ).toBe(true);
   });
 
   test("keeps proposal id stable when wording changes within the same proposal class", async () => {
@@ -331,10 +351,14 @@ describe("decide command", () => {
 
     await mkdir(sourcesDir, { recursive: true });
     await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
-    const repoDir = await createGitRepo(sourcesDir, "alpha", "# Alpha\n");
+    const repoDir = await createGitRepoWithCommitDate(
+      sourcesDir,
+      "alpha",
+      "# Alpha\n",
+      "2025-01-01T12:00:00.000Z"
+    );
 
     await writeDecisionRepoConfig(decisionRepoDir);
-    await writeRepoFile(repoDir, "scratch.txt", "in-flight work\n");
 
     await scanCommand.run({ cwd: decisionRepoDir, args: [] });
     await decideCommand.run({ cwd: decisionRepoDir, args: [] });
@@ -354,8 +378,335 @@ describe("decide command", () => {
     expect(firstDerived.recommendations[0].proposalTitle).not.toBe(
       secondDerived.recommendations[0].proposalTitle
     );
+    expect(firstDerived.recommendations[0].proposalClass).toBe(
+      secondDerived.recommendations[0].proposalClass
+    );
     expect(firstDerived.recommendations[0].proposalId).toBe(
       secondDerived.recommendations[0].proposalId
+    );
+  });
+
+  test("classifies archive-role repos as ignore-for-now", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      beta: {
+        manualPriority: 5,
+        strategicValue: 5,
+        projectRole: "archive"
+      }
+    });
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const archivedRecommendation = derivedCurrent.recommendations.find(
+      (entry: { repoName: string }) => entry.repoName === "beta"
+    );
+
+    expect(derivedCurrent.recommendations[0].repoName).toBe("alpha");
+    expect(archivedRecommendation.decisionState).toBe("ignore-for-now");
+    expect(archivedRecommendation.score).toBe(0);
+    expect(archivedRecommendation.proposalClass).toBe("ignore-for-now");
+    expect(
+      archivedRecommendation.evidence.items.some(
+        (item: { type: string; value: string }) =>
+          item.type === "decision_state" && item.value === "ignore-for-now"
+      )
+    ).toBe(true);
+  });
+
+  test("uses upside and risk inputs to elevate a quiet but strategically urgent repo", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "quiet-high-upside");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      beta: {
+        strategicValue: 4,
+        expectedUpside: 5,
+        riskIfIgnored: 5,
+        nextTaskKnown: true
+      }
+    });
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const topRecommendation = derivedCurrent.recommendations[0];
+
+    expect(topRecommendation.repoName).toBe("beta");
+    expect(topRecommendation.decisionState).toBe("focus-now");
+    expect(topRecommendation.whyNow).toContain("expected upside for the next hour is high");
+    expect(
+      topRecommendation.evidence.items.some(
+        (item: { type: string; value: string }) =>
+          item.type === "expected_upside" && item.value === "5"
+      )
+    ).toBe(true);
+    expect(
+      topRecommendation.evidence.items.some(
+        (item: { type: string; value: string }) =>
+          item.type === "risk_if_ignored" && item.value === "5"
+      )
+    ).toBe(true);
+  });
+
+  test("treats doNotFocusBefore as a hard hold, not just a soft penalty", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources");
+    const holdUntil = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nTODO: ship\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      alpha: {
+        manualPriority: 5,
+        strategicValue: 5,
+        doNotFocusBefore: holdUntil
+      },
+      beta: {
+        manualPriority: 1,
+        strategicValue: 1
+      }
+    });
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const heldRecommendation = derivedCurrent.recommendations.find(
+      (entry: { repoName: string }) => entry.repoName === "alpha"
+    );
+
+    expect(derivedCurrent.recommendations[0].repoName).toBe("beta");
+    expect(derivedCurrent.recommendations[0].decisionState).toBe("focus-now");
+    expect(heldRecommendation.decisionState).toBe("focus-later");
+    expect(heldRecommendation.score).toBe(0);
+    expect(heldRecommendation.proposalClass).toBe("focus-hold");
+    expect(heldRecommendation.proposalTitle).toContain("Do not focus");
+  });
+
+  test("uses repo root keys to avoid leaking context across duplicate repo names", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourceA = join(baseDir, "source-a");
+    const sourceB = join(baseDir, "source-b");
+
+    await mkdir(sourceA, { recursive: true });
+    await mkdir(sourceB, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourceA, "shared", "# Shared A\n");
+    await createGitRepo(sourceB, "shared", "# Shared B\n");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../source-a", "../source-b"]);
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const observedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8")
+    );
+    const sourceBRepo = observedCurrent.repos.find(
+      (repo: { id: string; root: string }) => repo.id && repo.root === "shared"
+    );
+
+    if (!sourceBRepo) {
+      throw new Error("Expected one duplicate-name repo to be present after scan.");
+    }
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../source-a", "../source-b"], {
+      shared: {
+        manualPriority: 4,
+        strategicValue: 4
+      },
+      [`id:${sourceBRepo.id}`]: {
+        manualPriority: 1,
+        strategicValue: 1
+      }
+    });
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const sharedRecommendations = derivedCurrent.recommendations.filter(
+      (entry: { repoName: string }) => entry.repoName === "shared"
+    );
+
+    expect(sharedRecommendations).toHaveLength(2);
+    expect(
+      sharedRecommendations.some(
+        (entry: { evidence: { items: Array<{ type: string; value: string }> } }) =>
+          entry.evidence.items.some(
+            (item) => item.type === "manual_priority" && item.value === "1"
+          )
+      )
+    ).toBe(true);
+    expect(
+      sharedRecommendations.some(
+        (entry: { evidence: { items: Array<{ type: string }> } }) =>
+          !entry.evidence.items.some((item) => item.type === "manual_priority")
+      )
+    ).toBe(true);
+  });
+
+  test("handles a portfolio with mixed repo maturity levels", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "maturity-spectrum");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      "new-bet": {
+        strategicValue: 5,
+        expectedUpside: 5,
+        nextTaskKnown: true,
+        projectRole: "bet"
+      },
+      "maintenance-core": {
+        strategicValue: 3,
+        riskIfIgnored: 4,
+        projectRole: "maintenance"
+      },
+      "legacy-archive": {
+        strategicValue: 1,
+        projectRole: "archive"
+      }
+    });
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const topRecommendation = derivedCurrent.recommendations[0];
+    const archivedRecommendation = derivedCurrent.recommendations.find(
+      (entry: { repoName: string }) => entry.repoName === "legacy-archive"
+    );
+
+    expect(topRecommendation.repoName).toBe("new-bet");
+    expect(topRecommendation.decisionState).toBe("focus-now");
+    expect(topRecommendation.comparisonWins).toBeGreaterThanOrEqual(0);
+    expect(archivedRecommendation.decisionState).toBe("ignore-for-now");
+  });
+
+  test("handles products at different lifecycle stages in the same portfolio", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "lifecycle-spectrum");
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const holdUntil = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      "discovery-lab": {
+        projectRole: "bet",
+        expectedUpside: 4
+      },
+      "launch-window": {
+        deadline: tomorrow,
+        strategicValue: 4,
+        riskIfIgnored: 5,
+        nextTaskKnown: true
+      },
+      "maintenance-service": {
+        projectRole: "maintenance",
+        riskIfIgnored: 4
+      },
+      "parked-bet": {
+        projectRole: "bet",
+        doNotFocusBefore: holdUntil,
+        strategicValue: 5
+      }
+    });
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const topRecommendation = derivedCurrent.recommendations[0];
+    const parkedRecommendation = derivedCurrent.recommendations.find(
+      (entry: { repoName: string }) => entry.repoName === "parked-bet"
+    );
+
+    expect(topRecommendation.repoName).toBe("launch-window");
+    expect(topRecommendation.proposalClass).toBe("deadline");
+    expect(topRecommendation.comparisonWins).toBeGreaterThan(0);
+    expect(topRecommendation.beats.length).toBeGreaterThan(0);
+    expect(topRecommendation.beatsOn).toContain("deadline");
+    expect(derivedCurrent.topFocusContext.whyNotNext.length).toBeGreaterThan(0);
+    expect(parkedRecommendation.decisionState).toBe("focus-later");
+  });
+
+  test("distinguishes strong, weak, and misleading signal quality", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "machiavelli-decide-"));
+    cleanupDirs.push(baseDir);
+
+    const { decisionRepoDir } = await createDecideFixturePortfolio(baseDir, "signal-quality-spectrum");
+
+    await writeDecisionRepoConfig(decisionRepoDir, ["../sources"], {
+      "weak-signals": {
+        strategicValue: 5,
+        expectedUpside: 5,
+        nextTaskKnown: true
+      },
+      "misleading-signals": {
+        strategicValue: 1
+      }
+    });
+
+    await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    await decideCommand.run({ cwd: decisionRepoDir, args: [] });
+
+    const derivedCurrent = JSON.parse(
+      await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
+    );
+    const weakSignalsRecommendation = derivedCurrent.recommendations.find(
+      (entry: { repoName: string }) => entry.repoName === "weak-signals"
+    );
+    const misleadingRecommendation = derivedCurrent.recommendations.find(
+      (entry: { repoName: string }) => entry.repoName === "misleading-signals"
+    );
+    expect(weakSignalsRecommendation.repoName).toBe("weak-signals");
+    expect(weakSignalsRecommendation.decisionState).toBe("focus-now");
+    expect(weakSignalsRecommendation.whyNow).toContain("expected upside for the next hour is high");
+    expect(weakSignalsRecommendation.comparisonWins).toBeGreaterThanOrEqual(0);
+    expect(
+      weakSignalsRecommendation.whyNow.some((reason: string) => reason.includes("beats"))
+    ).toBe(true);
+    expect(weakSignalsRecommendation.beatsOn.length).toBeGreaterThan(0);
+    expect(misleadingRecommendation.whyNow.some((reason: string) => reason.includes("TODO"))).toBe(
+      false
     );
   });
 });

@@ -13,17 +13,28 @@ export const decideCommand: CommandDefinition = {
       const decisionRepoDir = (await hasDecisionRepoConfig(requestedDir)) ? requestedDir : context.cwd;
       const config = await readDecisionRepoConfig(decisionRepoDir);
       const observed = await readObservedState(decisionRepoDir, config);
-      const derived = createDerivedState(observed);
+      const derived = createDerivedState(observed, config);
       const snapshotPath = await persistDerivedState(decisionRepoDir, config, derived);
       const top = derived.recommendations[0];
+      const topContext = derived.topFocusContext;
+      const topLabel =
+        top?.decisionState === "focus-now"
+          ? `Top focus: ${top.repoName}.`
+          : top
+            ? `Top candidate: ${top.repoName} (${top.decisionState}).`
+            : "No observed repos available yet.";
+      const whyNow = topContext?.whyNow[0] ? ` Why now: ${topContext.whyNow[0]}.` : "";
+      const whyNotNext = topContext?.whyNotNext.length
+        ? ` Why not next: ${topContext.whyNotNext
+            .map((alternative) => `${alternative.repoName} (${alternative.summary})`)
+            .join("; ")}.`
+        : "";
 
       return {
         ok: true,
-        summary: top
-          ? `Ranked ${derived.recommendationCount} repos. Top focus: ${top.repoName}.`
-          : "Ranked 0 repos. No observed repos available yet.",
+        summary: `Ranked ${derived.recommendationCount} repos. ${topLabel}${whyNow}${whyNotNext}`,
         nextStep: top
-          ? `Derived snapshot written to ${snapshotPath}. Top rationale: ${top.summary}`
+          ? `Derived snapshot written to ${snapshotPath}. Proposal: ${top.proposalTitle}`
           : "Run `machiavelli scan` after configuring at least one repo root."
       };
     } catch (error) {

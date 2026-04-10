@@ -66,23 +66,27 @@ Goal: answer the portfolio-level prioritization question with clear evidence.
 
 ### Deliverables
 
-- momentum scoring
-- staleness detection
-- ranked project recommendations
+- explicit decision vocabulary
+- eligibility gates for `focus-now`, `focus-later`, and `ignore-for-now`
+- activation / value / readiness model
+- ranked project recommendations within valid decision states
 - structured evidence records
 - derived-state snapshots
+- adversarial fixture portfolios for recommendation validation
 
 ### Key Questions
 
 - which heuristics are trustworthy enough for v1?
 - which signals should be excluded because they create false confidence?
 - how should deadlines and manual priorities be weighted?
+- which inputs are hard guards versus soft signals?
+- how do we prove the engine is making a decision rather than producing activity theater?
 
 ### Exit Criteria
 
-- the CLI can rank projects
+- the CLI can classify which repos deserve attention now versus later
 - each ranking result includes human-readable justification
-- fixture tests cover common recommendation scenarios
+- simulated repo fixtures cover adversarial recommendation scenarios
 
 ## Phase 3: Task Proposals + Approval Flow
 
@@ -215,4 +219,3 @@ The roadmap is working if:
 - recommendation quality improves over time without becoming opaque
 - task proposals feel grounded, not theatrical
 - contributors can understand the architecture without reverse-engineering it
-

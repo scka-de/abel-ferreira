@@ -45,26 +45,24 @@ What should I work on next?
 
 ## Status
 
-This repository is in the specification and design phase.
+This repository is now beyond the spec-only stage.
 
-The core product direction is locked in, but implementation is still ahead:
+The current state is a working local prototype of the core loop:
 
-- Decision repo as source of truth
-- Three-layer data model:
-  - observed state
-  - derived recommendations
-  - approved actions
-- Task proposals as first-class records
-- Immutable snapshots plus current pointers
-- Hard boundary between core functionality and optional integrations
+- decision repo bootstrap
+- observed-state scanning
+- derived recommendations with evidence
+- proposal approval state
+- static dashboard generation with timeline snapshots
 
-The initial project scaffold is now in place:
+The product is not complete yet.
 
-- Bun + TypeScript workspace
-- CLI entrypoint
-- core command registry
-- baseline contracts for commands and proposal evidence
-- smoke tests for the command surface
+The biggest gaps are:
+
+- richer scanner inputs
+- stronger recommendation quality across more portfolio conditions
+- deeper proposal generation
+- public OSS packaging and automation
 
 ## Documentation
 
@@ -72,6 +70,8 @@ The initial project scaffold is now in place:
 - Roadmap: [`docs/roadmap.md`](./docs/roadmap.md)
 - Architecture: [`docs/architecture.md`](./docs/architecture.md)
 - Data model: [`docs/data-model.md`](./docs/data-model.md)
+- Decide engine: [`docs/decide.md`](./docs/decide.md)
+- Testing strategy: [`docs/testing-strategy.md`](./docs/testing-strategy.md)
 - System design: [`docs/system-design.md`](./docs/system-design.md)
 - Contributing guide: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
 
@@ -83,7 +83,7 @@ The initial project scaffold is now in place:
 - Boring by default
 - Useful without integrations
 
-## Planned Commands
+## Commands
 
 ```bash
 npx machiavelli init
@@ -93,10 +93,12 @@ npx machiavelli approve
 npx machiavelli build
 ```
 
-Current local dev command:
+Current local dev commands:
 
 ```bash
 bun run src/cli.ts --help
+bun test
+bun run typecheck
 ```
 
 ## Planned Integrations

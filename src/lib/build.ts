@@ -281,13 +281,38 @@ function renderRecommendationCards(data: DashboardData): string {
             <span class="score">Score ${recommendation.score}</span>
           </div>
           <div class="badges">
+            <span class="badge">${escapeHtml(recommendation.decisionState)}</span>
             <span class="badge badge-momentum">${escapeHtml(recommendation.momentum)}</span>
             ${staleness ? `<span class="badge">${escapeHtml(staleness)}</span>` : ""}
             ${branchDrift ? `<span class="badge">${escapeHtml(branchDrift)} drift</span>` : ""}
             ${projectType ? `<span class="badge">${escapeHtml(projectType)}</span>` : ""}
           </div>
+          <p class="decision"><strong>Decision state:</strong> ${escapeHtml(recommendation.decisionState)}</p>
+          <p class="decision"><strong>Proposal class:</strong> ${escapeHtml(recommendation.proposalClass)}</p>
+          <p class="decision"><strong>Comparison wins:</strong> ${recommendation.comparisonWins}</p>
+          ${
+            recommendation.beatsOn.length > 0
+              ? `<p class="decision"><strong>Beats on:</strong> ${escapeHtml(recommendation.beatsOn.join(", "))}</p>`
+              : ""
+          }
           <p class="momentum"><strong>Momentum:</strong> ${escapeHtml(recommendation.momentum)}</p>
           <p class="summary">${escapeHtml(recommendation.summary)}</p>
+          <p class="summary"><strong>Why now:</strong> ${escapeHtml(recommendation.whyNow.join(" · "))}</p>
+          ${
+            recommendation.beats.length > 0
+              ? `<p class="summary"><strong>Beats:</strong> ${escapeHtml(recommendation.beats.join(" · "))}</p>`
+              : ""
+          }
+          ${
+            recommendation.whyNotNow.length > 0
+              ? `<p class="summary"><strong>Why not now:</strong> ${escapeHtml(recommendation.whyNotNow.join(" · "))}</p>`
+              : ""
+          }
+          ${
+            recommendation.losesTo.length > 0
+              ? `<p class="summary"><strong>Loses to:</strong> ${escapeHtml(recommendation.losesTo.join(" · "))}</p>`
+              : ""
+          }
           <p class="proposal"><strong>Proposed task:</strong> ${escapeHtml(recommendation.proposalTitle)}</p>
           <p class="decision"><strong>Status:</strong> ${escapeHtml(decision?.state ?? "suggested")}</p>
           <ul class="evidence">
@@ -325,7 +350,7 @@ function renderApprovedRows(data: DashboardData): string {
 
 function renderRepoRows(data: DashboardData): string {
   if (data.observed.repos.length === 0) {
-    return '<tr><td colspan="10">No repos scanned yet.</td></tr>';
+    return '<tr><td colspan="11">No repos scanned yet.</td></tr>';
   }
 
   return data.observed.repos
@@ -337,6 +362,7 @@ function renderRepoRows(data: DashboardData): string {
       return `
         <tr>
           <td>${escapeHtml(repo.name)}</td>
+          <td>${recommendation ? escapeHtml(recommendation.decisionState) : "—"}</td>
           <td>${recommendation ? recommendation.score : "—"}</td>
           <td>${repo.lastCommitAt ? escapeHtml(repo.lastCommitAt) : "—"}</td>
           <td>${escapeHtml(staleness ?? "unknown")}</td>
@@ -375,6 +401,10 @@ function renderTimelineRows(data: DashboardData): string {
 
 export function renderDashboardHtml(data: DashboardData): string {
   const topRecommendation = data.derived.recommendations[0];
+  const alternativeReasons =
+    data.derived.topFocusContext?.whyNotNext
+      .map((alternative) => `${alternative.repoName}: ${alternative.summary}`)
+      .join(" | ") ?? "";
 
   return `<!doctype html>
 <html lang="en">
@@ -509,9 +539,38 @@ export function renderDashboardHtml(data: DashboardData): string {
         ${
           topRecommendation
             ? `
-              <p><strong>Top focus:</strong> ${escapeHtml(topRecommendation.repoName)}</p>
+              <p><strong>${topRecommendation.decisionState === "focus-now" ? "Top focus" : "Top candidate"}:</strong> ${escapeHtml(topRecommendation.repoName)}</p>
+              <p class="muted"><strong>Decision state:</strong> ${escapeHtml(topRecommendation.decisionState)}</p>
+              <p class="muted"><strong>Proposal class:</strong> ${escapeHtml(topRecommendation.proposalClass)}</p>
+              <p class="muted"><strong>Comparison wins:</strong> ${topRecommendation.comparisonWins}</p>
+              ${
+                topRecommendation.beatsOn.length > 0
+                  ? `<p class="muted"><strong>Beats on:</strong> ${escapeHtml(topRecommendation.beatsOn.join(", "))}</p>`
+                  : ""
+              }
               <p class="muted"><strong>Momentum:</strong> ${escapeHtml(topRecommendation.momentum)}</p>
               <p class="muted">${escapeHtml(topRecommendation.summary)}</p>
+              <p class="muted"><strong>Why now:</strong> ${escapeHtml(topRecommendation.whyNow.join(" · "))}</p>
+              ${
+                alternativeReasons
+                  ? `<p class="muted"><strong>Why not the next options:</strong> ${escapeHtml(alternativeReasons)}</p>`
+                  : ""
+              }
+              ${
+                topRecommendation.beats.length > 0
+                  ? `<p class="muted"><strong>Beats:</strong> ${escapeHtml(topRecommendation.beats.join(" · "))}</p>`
+                  : ""
+              }
+              ${
+                topRecommendation.whyNotNow.length > 0
+                  ? `<p class="muted"><strong>Why not now:</strong> ${escapeHtml(topRecommendation.whyNotNow.join(" · "))}</p>`
+                  : ""
+              }
+              ${
+                topRecommendation.losesTo.length > 0
+                  ? `<p class="muted"><strong>Loses to:</strong> ${escapeHtml(topRecommendation.losesTo.join(" · "))}</p>`
+                  : ""
+              }
               <p class="muted"><strong>Proposed task:</strong> ${escapeHtml(topRecommendation.proposalTitle)}</p>
             `
             : '<p class="muted">No top recommendation available yet.</p>'
@@ -536,6 +595,7 @@ export function renderDashboardHtml(data: DashboardData): string {
           <thead>
             <tr>
               <th>Repo</th>
+              <th>Decision</th>
               <th>Score</th>
               <th>Last commit</th>
               <th>Staleness</th>

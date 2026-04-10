@@ -38,7 +38,8 @@ Produces ranked recommendations and task proposals.
 
 Expected outcomes:
 
-- top projects are ranked
+- repos are classified into attention states before they are ranked
+- top projects are ranked within a valid decision set
 - each recommendation has evidence
 - each proposal is inspectable
 
@@ -125,13 +126,19 @@ That includes:
 
 ## Testing Strategy At The System Level
 
-The product should be validated with small fixture portfolios.
+The product should be validated with small simulated fixture portfolios.
+
+These should behave like real git repositories created during tests, not only
+static JSON blobs.
 
 Recommended fixture scenarios:
 
 - active project with recent commits
 - stale project with alerts
 - project with a near deadline
+- blocked strategic repo
+- repo under a future focus hold
+- duplicate repo names across separate roots
 - proposal that becomes postponed
 - proposal that becomes refined
 - proposal that becomes outdated after rescan
@@ -150,4 +157,3 @@ These fixtures should support:
 - Do not let integrations write directly into core derived state
 - Do not let proposals skip approval
 - Do not store opaque prose where structure is required for testing
-

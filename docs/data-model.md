@@ -12,6 +12,12 @@ That separation is not cosmetic.
 
 It is the trust model of the product.
 
+In practice, there is also a small layer of user-authored decision context in
+`machiavelli.config.json`.
+
+That context is not observed state.
+It is an explicit input into the decision engine.
+
 ## Layers
 
 ```text
@@ -47,6 +53,30 @@ Observed state must not contain:
 - raw absolute filesystem paths
 - copied private repo content
 
+## Decision Inputs
+
+The decision engine may also use explicit, user-authored context per repo.
+
+Examples:
+
+- `manualPriority`
+- `strategicValue`
+- `expectedUpside`
+- `riskIfIgnored`
+- `resumeCost`
+- `nextTaskKnown`
+- `deadline`
+- `blocked`
+- `doNotFocusBefore`
+- `projectRole`
+
+These inputs should remain:
+
+- optional
+- versioned
+- human-editable
+- clearly distinct from observed facts
+
 ## Layer 2: Derived Recommendations
 
 Derived recommendations are deterministic outputs built from observed state.
@@ -54,6 +84,10 @@ Derived recommendations are deterministic outputs built from observed state.
 Examples:
 
 - portfolio ranking
+- decision state (`focus-now`, `focus-later`, `ignore-for-now`)
+- activation score
+- value score
+- readiness score
 - momentum classification
 - alert severity
 - task proposals
