@@ -227,7 +227,7 @@ suggested → accepted → completed
 
 ## Automation
 
-Copy `.github/workflows/abel-ferreira.yml` from this repo into your decision repo to run the loop daily and publish to GitHub Pages.
+Copy `examples/abel-ferreira.yml` from this repo into `.github/workflows/` of your decision repo to run the loop daily and publish to GitHub Pages.
 
 ```yaml
 on:
