@@ -4,13 +4,18 @@ import { formatHelp } from "../src/lib/output.ts";
 
 describe("command registry", () => {
   test("exposes the core product loop", () => {
-    expect(commands.map((command) => command.name)).toEqual([
-      "init",
-      "scan",
-      "decide",
-      "approve",
-      "build"
-    ]);
+    const names = commands.map((command) => command.name);
+    // Core commands
+    expect(names).toContain("init");
+    expect(names).toContain("scan");
+    expect(names).toContain("decide");
+    // New commands
+    expect(names).toContain("task");
+    expect(names).toContain("save");
+    expect(names).toContain("publish");
+    // Aliases kept for backwards compatibility
+    expect(names).toContain("approve");
+    expect(names).toContain("build");
   });
 
   test("looks up known commands", () => {

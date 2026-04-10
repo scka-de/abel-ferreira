@@ -8,13 +8,21 @@ export const initCommand: CommandDefinition = {
   async run(context) {
     const targetDir = resolve(context.cwd, context.args[0] ?? ".");
 
+    // Parse --repos <path> flag
+    const reposFlag = context.args.indexOf("--repos");
+    const roots: string[] = reposFlag !== -1 && context.args[reposFlag + 1]
+      ? [context.args[reposFlag + 1]]
+      : [];
+
     try {
-      const createdDir = await createDecisionRepo(targetDir);
+      const createdDir = await createDecisionRepo(targetDir, { roots });
 
       return {
         ok: true,
         summary: `Created abel-ferreira decision repo scaffold at ${createdDir}.`,
-        nextStep: `Add repo roots to ${join(createdDir, "abel-ferreira.config.json")} and run \`abel-ferreira scan\`.`
+        nextStep: roots.length > 0
+          ? `Roots configured. Run \`abel-ferreira scan\` to scan repos.`
+          : `Add repo roots to ${join(createdDir, "abel-ferreira.config.json")} and run \`abel-ferreira scan\`.`
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown init error.";
