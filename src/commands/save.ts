@@ -48,11 +48,13 @@ export const saveCommand: CommandDefinition = {
         const isNoUpstream =
           msg.includes("no upstream") ||
           msg.includes("no such remote") ||
-          msg.includes("does not have an upstream");
+          msg.includes("does not have an upstream") ||
+          msg.includes("No configured push destination") ||
+          msg.includes("has no upstream branch");
         if (isNoUpstream) {
           return {
             ok: false,
-            summary: "✗ Could not push: no remote configured. Run `git remote add origin <url>` first.",
+            summary: "Could not push: no remote configured. Run `git remote add origin <url>` first.",
             nextStep: "Add a remote with `git remote add origin <url>` and push manually."
           };
         }

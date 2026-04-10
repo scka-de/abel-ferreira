@@ -6,13 +6,16 @@ export const initCommand: CommandDefinition = {
   name: "init",
   description: "Create a decision repo scaffold.",
   async run(context) {
-    const targetDir = resolve(context.cwd, context.args[0] ?? ".");
-
     // Parse --repos <path> flag
     const reposFlag = context.args.indexOf("--repos");
     const roots: string[] = reposFlag !== -1 && context.args[reposFlag + 1]
       ? [context.args[reposFlag + 1]]
       : [];
+
+    // First positional arg that isn't a flag or a flag value
+    const flagValueIndices = new Set(reposFlag !== -1 ? [reposFlag, reposFlag + 1] : []);
+    const positional = context.args.find((a, i) => !a.startsWith("--") && !flagValueIndices.has(i));
+    const targetDir = resolve(context.cwd, positional ?? ".");
 
     try {
       const createdDir = await createDecisionRepo(targetDir, { roots });
