@@ -28,6 +28,9 @@ function createConfig(): DecisionRepoConfig {
     scan: {
       roots: []
     },
+    decision: {
+      repos: {}
+    },
     paths: {
       observedCurrent: "state/observed/current.json",
       derivedCurrent: "state/derived/current.json",

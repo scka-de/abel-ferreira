@@ -88,9 +88,12 @@ No inferred recommendations belong here.
 
 Consumes observed state and produces:
 
+- attention-state classification
 - ranked project recommendations
 - task proposals
 - structured evidence
+
+The target behavior of this stage is documented in [`docs/decide.md`](./decide.md).
 
 ### `approve`
 
@@ -167,4 +170,3 @@ If the dashboard is built before the data model stabilizes, engineering will spe
 6. dashboard generation
 7. scheduled automation
 8. optional integrations
-

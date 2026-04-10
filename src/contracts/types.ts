@@ -24,6 +24,9 @@ export interface DecisionRepoConfig {
   scan: {
     roots: string[];
   };
+  decision: {
+    repos: Record<string, RepoDecisionContext>;
+  };
   paths: {
     observedCurrent: string;
     derivedCurrent: string;
@@ -31,6 +34,21 @@ export interface DecisionRepoConfig {
     snapshotsDir: string;
     siteDir: string;
   };
+}
+
+export type ProjectRole = "bet" | "maintenance" | "cash-cow" | "archive";
+
+export interface RepoDecisionContext {
+  manualPriority?: number;
+  strategicValue?: number;
+  expectedUpside?: number;
+  riskIfIgnored?: number;
+  resumeCost?: number;
+  nextTaskKnown?: boolean;
+  deadline?: string;
+  blocked?: boolean;
+  doNotFocusBefore?: string;
+  projectRole?: ProjectRole;
 }
 
 export interface ObservedRepo {
@@ -74,15 +92,50 @@ export type ProposalState =
   | "outdated"
   | "refined";
 
+export type DecisionState = "focus-now" | "focus-later" | "ignore-for-now";
+
+export type ComparisonDimension =
+  | "value"
+  | "readiness"
+  | "activation"
+  | "deadline"
+  | "execution-path";
+
 export interface Recommendation {
   repoId: string;
   repoName: string;
+  decisionState: DecisionState;
+  proposalClass: string;
+  comparisonWins: number;
+  beatsOn: ComparisonDimension[];
+  losesOn: ComparisonDimension[];
+  beats: string[];
+  losesTo: string[];
   score: number;
+  activation: number;
+  value: number;
+  readiness: number;
   momentum: "active" | "warming" | "cold";
+  whyNow: string[];
+  whyNotNow: string[];
   summary: string;
   evidence: ProposalEvidence;
   proposalId: string;
   proposalTitle: string;
+}
+
+export interface TopFocusAlternative {
+  repoId: string;
+  repoName: string;
+  decisionState: DecisionState;
+  summary: string;
+}
+
+export interface TopFocusContext {
+  repoId: string;
+  repoName: string;
+  whyNow: string[];
+  whyNotNext: TopFocusAlternative[];
 }
 
 export interface DerivedStateSnapshot {
@@ -90,6 +143,7 @@ export interface DerivedStateSnapshot {
   generatedAt: string;
   recommendationCount: number;
   recommendations: Recommendation[];
+  topFocusContext: TopFocusContext | null;
 }
 
 export interface ApprovedProposalRecord {

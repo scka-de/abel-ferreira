@@ -8,6 +8,8 @@ Implementation details now live in:
 
 - [`docs/architecture.md`](./docs/architecture.md)
 - [`docs/data-model.md`](./docs/data-model.md)
+- [`docs/decide.md`](./docs/decide.md)
+- [`docs/testing-strategy.md`](./docs/testing-strategy.md)
 - [`docs/system-design.md`](./docs/system-design.md)
 
 ## Problem Statement

@@ -53,6 +53,7 @@ describe("build command", () => {
     await mkdir(sourcesDir, { recursive: true });
     await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
     const alpha = await createGitRepo(sourcesDir, "alpha", "# Alpha\n\nFIXME: polish\n");
+    await createGitRepo(sourcesDir, "beta", "# Beta\n\nTODO: ship\n");
     await writeFile(join(alpha, "package.json"), '{ "name": "alpha" }\n', "utf8");
     await createBranch(alpha, "experiment-a");
     await createBranch(alpha, "experiment-b");
@@ -86,6 +87,7 @@ describe("build command", () => {
     const derived = JSON.parse(
       await readFile(join(decisionRepoDir, "state/derived/current.json"), "utf8")
     );
+    expect(derived.topFocusContext.repoName).toBe("alpha");
     await approveCommand.run({
       cwd: decisionRepoDir,
       args: [decisionRepoDir, derived.recommendations[0].proposalId, "accepted"]
@@ -103,6 +105,13 @@ describe("build command", () => {
     expect(html).toContain("What should I work on next?");
     expect(html).toContain("alpha");
     expect(html).toContain("accepted");
+    expect(html).toContain("Decision state:");
+    expect(html).toContain("Proposal class:");
+    expect(html).toContain("Comparison wins:");
+    expect(html).toContain("Beats on:");
+    expect(html).toContain("focus-now");
+    expect(html).toContain("Why now:");
+    expect(html).toContain("Why not the next options:");
     expect(html).toContain("Observed portfolio state");
     expect(html).toContain("high drift");
     expect(html).toContain("project_type");
@@ -156,6 +165,10 @@ describe("build command", () => {
 
     const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
     expect(html).toContain("suggested");
+    expect(html).toContain("focus-now");
+    expect(html).toContain("Proposal class:");
+    expect(html).toContain("Comparison wins:");
+    expect(html).toContain("Why now:");
     expect(html).toContain("No approved decisions recorded yet.");
   });
 
@@ -193,7 +206,7 @@ describe("build command", () => {
     await buildCommand.run({ cwd: decisionRepoDir, args: [] });
 
     const html = await readFile(join(decisionRepoDir, "site/index.html"), "utf8");
-    expect(html).toContain('colspan="10"');
+    expect(html).toContain('colspan="11"');
     expect(html).toContain("No repos scanned yet.");
   });
 
