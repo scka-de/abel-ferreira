@@ -37,16 +37,17 @@ Most people answer that question with memory, recency bias, or whatever feels ex
 
 | Step | Command | What happens |
 |---|---|---|
-| Bootstrap | `init` | Creates a dedicated decision repo |
+| Bootstrap | `init` | Creates a decision repo with git and config |
 | Observe | `scan` | Reads commit activity, README/CLAUDE signals, TODOs, workflows |
 | Rank | `decide` | Scores repos, proposes next tasks with evidence |
-| Decide | `approve` | Records your decision — required before anything is actionable |
-| Publish | `build` | Generates a static dashboard to GitHub Pages |
+| Decide | `task` | Records your decision — required before anything is actionable |
+| Persist | `save` | Commits and pushes state snapshots to your repo |
+| Publish | `publish` | Generates a static dashboard, optionally to GitHub Pages |
 
 **Core loop:**
 
 ```
-init → scan → decide → approve → build
+init → scan → decide → task → save → publish
 ```
 
 abel-ferreira is not a project manager. It does not replace GitHub Issues, Linear, or Jira. It is a portfolio operating layer — a trustworthy answer to _"what should I work on next?"_
@@ -70,18 +71,19 @@ Requires [Bun](https://bun.sh) ≥ 1.3.0.
 ## Quickstart
 
 ```bash
-# 1. Create a decision repo next to your projects
-bunx abel-ferreira init my-decisions
-cd my-decisions
+# 1. Create your decision repo inside an empty folder
+mkdir my-decisions && cd my-decisions
+abel-ferreira init --repos ../projects
 
-# 2. Edit abel-ferreira.config.json — point at your repos,
-#    add strategic context in the decision.repos section
+# 2. Optionally add strategic context in abel-ferreira.config.json
 
 # 3. Run the full loop
-bunx abel-ferreira scan                                        # observe
-bunx abel-ferreira decide                                      # rank
-bunx abel-ferreira approve my-decisions <proposal-id> accepted # decide
-bunx abel-ferreira build                                       # publish
+abel-ferreira scan                              # observe
+abel-ferreira decide                            # rank
+abel-ferreira task <proposal-id> --accept       # decide
+abel-ferreira save                              # persist
+abel-ferreira publish                           # dashboard (local)
+abel-ferreira publish --remote                  # dashboard (GitHub Pages)
 ```
 
 ---
@@ -172,6 +174,36 @@ Unresolvable keys and cycles are silently ignored.
 
 ---
 
+## Proposal Lifecycle
+
+Every `decide` run produces a ranked list of proposals. Each proposal has a stable ID tied to its repo and class — decisions survive rescans.
+
+```bash
+# Accept — suppresses re-ranking until completed or dismissed
+abel-ferreira task <proposal-id> --accept
+
+# Accept and create a GitHub issue
+abel-ferreira task <proposal-id> --accept --remote
+
+# Mark work done
+abel-ferreira task <proposal-id> --complete
+
+# Postpone — auto-resurfaces after the expiry date
+abel-ferreira task <proposal-id> --postpone 2026-05-01
+
+# Dismiss
+abel-ferreira task <proposal-id> --dismiss
+```
+
+```
+suggested → accepted → completed
+                     → dismissed
+                     → postponed → (resurfaces) → suggested
+                     → outdated  (repo removed from scan)
+```
+
+---
+
 ## Post-Approval Hooks
 
 Run a shell command automatically when a proposal is accepted:
@@ -194,34 +226,7 @@ Context is injected as environment variables — use them with `$VAR` in your ho
 | `$ABEL_PROPOSAL_CLASS` | e.g. `focus-fixme`, `focus-todo`, `deadline` |
 | `$ABEL_WHY_NOW` | Joined reasons from the ranking engine |
 
-The hook fires only on `accepted` transitions. If it fails, the approval record is preserved but `ok: false` is returned — so scripts and CI will see the failure.
-
----
-
-## Proposal Lifecycle
-
-Every `decide` run produces a ranked list of proposals. Each proposal has a stable ID tied to its repo and class — approvals survive rescans.
-
-```bash
-# Accept — suppresses re-ranking until completed or dismissed
-abel-ferreira approve <dir> <proposal-id> accepted
-
-# Mark work done
-abel-ferreira approve <dir> <proposal-id> completed
-
-# Postpone — auto-resurfaces after the expiry date
-abel-ferreira approve <dir> <proposal-id> postponed --expires 2026-05-01
-
-# Dismiss
-abel-ferreira approve <dir> <proposal-id> dismissed
-```
-
-```
-suggested → accepted → completed
-                     → dismissed
-                     → postponed → (resurfaces) → suggested
-                     → outdated  (repo removed from scan)
-```
+The hook fires only on `accepted` transitions. If it fails, the decision record is preserved but `ok: false` is returned — so scripts and CI will see the failure.
 
 ---
 
@@ -238,7 +243,7 @@ on:
   workflow_dispatch:
 ```
 
-The automation runs `scan → decide → build` and commits snapshots. It does **not** auto-approve — approval always requires a human decision.
+The automation runs `scan → decide → publish` and commits snapshots. It does **not** auto-accept proposals — that always requires a human decision.
 
 ---
 
@@ -247,7 +252,7 @@ The automation runs `scan → decide → build` and commits snapshots. It does *
 The core loop is working:
 
 ### Init
-Decision repo bootstrap and scaffold.
+Decision repo bootstrap with `git init`, scaffold, and configurable repo roots.
 
 ### Scan
 Commit activity, README/CLAUDE signals, workflow detection, TODO/FIXME counts.
@@ -255,11 +260,14 @@ Commit activity, README/CLAUDE signals, workflow detection, TODO/FIXME counts.
 ### Decide
 Ranked recommendations with pairwise comparison, evidence, and confidence levels.
 
-### Approve
-Full proposal lifecycle with suppression, auto-aging, and expiry.
+### Task
+Full proposal lifecycle: accept, dismiss, postpone with expiry, complete. `--remote` creates a GitHub issue.
 
-### Build
-Static dashboard with hero, proposal lifecycle, portfolio table, and decision timeline.
+### Save
+Commits and pushes state snapshots to the decision repo remote.
+
+### Publish
+Static dashboard with hero, proposal lifecycle, portfolio table, and decision timeline. `--remote` deploys to GitHub Pages.
 
 ### Dependency graph
 Readiness penalties downstream and value boost upstream.
@@ -295,7 +303,7 @@ Works with any git repo on disk. No API keys, no cloud accounts, no webhooks req
 
 ```bash
 bun run src/cli.ts --help   # run CLI locally
-bun test                    # run test suite (82 tests)
+bun test                    # run test suite (113 tests)
 bun run typecheck           # TypeScript check
 ```
 
@@ -303,7 +311,6 @@ bun run typecheck           # TypeScript check
 
 ## Planned
 
-- GitHub Issues sync for approved proposals
 - Project archetypes and portfolio health score
 
 ---
