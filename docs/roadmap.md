@@ -3,7 +3,7 @@
 This roadmap is intentionally biased toward the core trust loop:
 
 ```text
-init -> scan -> decide -> approve -> build
+init -> scan -> decide -> task -> status -> save -> publish
 ```
 
 abel-ferreira only works if that loop is genuinely useful before any optional integrations are added.
@@ -97,7 +97,7 @@ Goal: turn project ranking into actionable next-step suggestions without crossin
 - task proposal generation
 - proposal lifecycle support
 - `suggested`, `accepted`, `dismissed`, `postponed`, `outdated`, `refined` states
-- `abel-ferreira approve`
+- `abel-ferreira task`
 - approved-action persistence
 
 ### Key Questions
@@ -118,7 +118,7 @@ Goal: make the decision loop visible, inspectable, and shareable.
 
 ### Deliverables
 
-- `abel-ferreira build`
+- `abel-ferreira publish`
 - recommendation-first static dashboard
 - portfolio summary views
 - task proposal inspection

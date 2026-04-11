@@ -30,8 +30,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  scan-decide-build:
-    name: Scan → Decide → Build
+  scan-decide-publish:
+    name: Scan → Decide → Publish
     runs-on: ubuntu-latest
 
     steps:
@@ -67,8 +67,8 @@ jobs:
         # NOTE: decide reads existing approved state and respects open proposals.
         # The automation does NOT approve proposals — that requires human action.
 
-      - name: Build dashboard
-        run: bun run src/cli.ts build
+      - name: Publish dashboard locally
+        run: bun run src/cli.ts publish
 
       - name: Commit state snapshots
         run: |
@@ -83,7 +83,7 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
-    needs: scan-decide-build
+    needs: scan-decide-publish
     runs-on: ubuntu-latest
     environment:
       name: github-pages

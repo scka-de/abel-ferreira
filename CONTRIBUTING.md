@@ -9,6 +9,8 @@ This project is being built as an open-source tool for builders who manage many 
 Read these first:
 
 - [`README.md`](./README.md)
+- [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
+- [`SECURITY.md`](./SECURITY.md)
 - [`SPEC.md`](./SPEC.md)
 - [`docs/architecture.md`](./docs/architecture.md)
 - [`docs/data-model.md`](./docs/data-model.md)
@@ -66,7 +68,8 @@ If a contribution makes the dashboard richer but the decision loop less trustwor
 
 ## Code of Conduct
 
+Follow [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
+
 Be direct, respectful, and technically honest.
 
 This project values clarity, rigor, and practical collaboration over performative consensus.
-

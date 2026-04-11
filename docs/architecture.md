@@ -66,7 +66,7 @@ This prevents the product from splitting state across multiple systems that can 
 ## Core Loop
 
 ```text
-init -> scan -> decide -> approve -> build
+init -> scan -> decide -> task -> status -> save -> publish
 ```
 
 ### `init`
@@ -95,14 +95,22 @@ Consumes observed state and produces:
 
 The target behavior of this stage is documented in [`docs/decide.md`](./decide.md).
 
-### `approve`
+### `task`
 
 Lets the user accept, dismiss, postpone, or otherwise update task proposals.
 
 Approval is explicit.
 Nothing becomes actionable automatically.
 
-### `build`
+### `status`
+
+Shows the current open decisions, pending proposals, and recently closed work.
+
+### `save`
+
+Commits and pushes current state and snapshots to the decision repo remote.
+
+### `publish`
 
 Generates a static dashboard from current pointers and historical snapshots.
 
@@ -116,8 +124,10 @@ Generates a static dashboard from current pointers and historical snapshots.
           +--> init
           +--> scan
           +--> decide
-          +--> approve
-          +--> build
+          +--> task
+          +--> status
+          +--> save
+          +--> publish
                     |
                     v
       +----------------------------+

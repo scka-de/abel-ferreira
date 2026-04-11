@@ -47,7 +47,7 @@ That repo becomes the operational hub for:
 
 The key product loop is:
 
-`init -> scan -> decide -> approve -> build`
+`init -> scan -> decide -> task -> status -> save -> publish`
 
 Everything else is in service of making that loop useful enough to become a daily habit.
 
@@ -179,7 +179,7 @@ Acceptance criteria:
 Generate a static site from `portfolio.json` that visualizes the portfolio and makes the recommendation inspectable.
 
 Acceptance criteria:
-- [ ] `bunx abel-ferreira build` generates a static site in `./site/` directory
+- [ ] `bunx abel-ferreira publish` generates a static site in `./site/` directory
 - [ ] Dashboard leads with: recommended next project, top 3 ranked projects, and the reasons for each
 - [ ] Dashboard also shows: table of all projects sortable by momentum/name/last-commit, individual project cards with tech stack badges + momentum indicator + alerts, portfolio-level stats (total repos, active count, language breakdown, total commits this month)
 - [ ] Site is a single HTML file with embedded CSS/JS (no build step needed for the site itself)

@@ -5,7 +5,7 @@
 abel-ferreira is designed around one operational loop:
 
 ```text
-init -> scan -> decide -> approve -> build
+init -> scan -> decide -> task -> status -> save -> publish
 ```
 
 Each stage should be usable from the CLI and understandable from the generated artifacts.
@@ -43,7 +43,7 @@ Expected outcomes:
 - each recommendation has evidence
 - each proposal is inspectable
 
-### `approve`
+### `task`
 
 Records explicit user decisions on proposals.
 
@@ -53,7 +53,26 @@ Expected outcomes:
 - dismissed and postponed proposals remain visible in history
 - no external mutation happens without approval
 
-### `build`
+### `status`
+
+Shows the current decision dashboard in the terminal.
+
+Expected outcomes:
+
+- open decisions are visible
+- pending proposals are easy to review
+- recently closed work stays inspectable
+
+### `save`
+
+Commits and pushes state snapshots to the decision repo remote.
+
+Expected outcomes:
+
+- state changes can be checkpointed intentionally
+- the decision repo can serve as append-only history
+
+### `publish`
 
 Generates a static dashboard and timeline-friendly output.
 

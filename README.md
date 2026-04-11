@@ -5,6 +5,22 @@
 
 Portfolio intelligence for builders. Scans your git repos, ranks where attention should go next, and proposes concrete tasks — with evidence you can inspect.
 
+## What It Is
+
+`abel-ferreira` is a local-first CLI for people who maintain many repositories and keep asking the same question:
+
+**What should I work on next?**
+
+It creates a separate **decision repo** that:
+
+- scans your project repos for signals like activity, TODO/FIXME markers, workflows, and deadlines
+- ranks which repo deserves attention now
+- proposes a concrete next task
+- lets you explicitly accept, postpone, dismiss, or complete that proposal
+- publishes a static dashboard you can inspect or share
+
+If you only remember one thing: this is not a project manager. It is a decision loop for multi-repo builders.
+
 ---
 
 ## Screenshots
@@ -194,6 +210,14 @@ abel-ferreira publish --remote
 The local dashboard is written to `site/index.html` inside the decision repo. Open it directly in a browser — it has no server requirement.
 
 For GitHub Pages deployment, see [GitHub Pages setup](#github-pages-setup).
+
+### The product loop
+
+The intended day-to-day loop is:
+
+```text
+init -> scan -> decide -> task -> status -> save -> publish
+```
 
 ---
 
@@ -579,7 +603,7 @@ permissions:
   id-token: write
 
 jobs:
-  scan-decide-build:
+  scan-decide-publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -593,7 +617,7 @@ jobs:
       - run: bun install
       - run: bun run src/cli.ts scan
       - run: bun run src/cli.ts decide
-      - run: bun run src/cli.ts build
+      - run: bun run src/cli.ts publish
 
       - name: Commit snapshots
         run: |
@@ -608,7 +632,7 @@ jobs:
           path: site/
 
   deploy:
-    needs: scan-decide-build
+    needs: scan-decide-publish
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -617,7 +641,7 @@ jobs:
       - uses: actions/deploy-pages@v4
 ```
 
-The automation runs `scan → decide → build` and commits snapshots. It does **not** accept proposals — that always requires a human decision.
+The automation runs `scan → decide → publish` and commits snapshots. It does **not** accept proposals — that always requires a human decision.
 
 Before enabling, go to **Settings → Pages** in your decision repo and set Source to **GitHub Actions**.
 

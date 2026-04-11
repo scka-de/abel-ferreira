@@ -797,10 +797,10 @@ describe("decide command", () => {
     const topRepoName = firstDerived.recommendations[0].repoName;
 
     // Accept the top proposal
-    const { approveCommand } = await import("../src/commands/approve.ts");
-    await approveCommand.run({
+    const { taskCommand } = await import("../src/commands/task.ts");
+    await taskCommand.run({
       cwd: decisionRepoDir,
-      args: [decisionRepoDir, topProposalId, "accepted"]
+      args: [topProposalId, "--accept"]
     });
 
     // Re-decide — the accepted proposal should suppress the repo
@@ -839,10 +839,10 @@ describe("decide command", () => {
 
     // Postpone with an already-expired date
     const pastDate = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const { approveCommand } = await import("../src/commands/approve.ts");
-    await approveCommand.run({
+    const { taskCommand } = await import("../src/commands/task.ts");
+    await taskCommand.run({
       cwd: decisionRepoDir,
-      args: [decisionRepoDir, topProposalId, "postponed", "--expires", pastDate]
+      args: [topProposalId, "--postpone", pastDate]
     });
 
     // Re-decide — expired postponement should NOT suppress
@@ -874,10 +874,10 @@ describe("decide command", () => {
     );
     const topProposalId = firstDerived.recommendations[0].proposalId;
 
-    const { approveCommand } = await import("../src/commands/approve.ts");
-    await approveCommand.run({
+    const { taskCommand } = await import("../src/commands/task.ts");
+    await taskCommand.run({
       cwd: decisionRepoDir,
-      args: [decisionRepoDir, topProposalId, "accepted"]
+      args: [topProposalId, "--accept"]
     });
 
     const result = await decideCommand.run({ cwd: decisionRepoDir, args: [] });

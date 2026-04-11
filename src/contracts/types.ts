@@ -1,4 +1,4 @@
-export const COMMANDS = ["init", "scan", "decide", "approve", "build", "task", "save", "publish", "status"] as const;
+export const COMMANDS = ["init", "scan", "decide", "task", "save", "publish", "status"] as const;
 
 export type CommandName = (typeof COMMANDS)[number];
 

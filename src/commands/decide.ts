@@ -92,7 +92,7 @@ export const decideCommand: CommandDefinition = {
         ok: true,
         summary: `Ranked ${derived.recommendationCount} repos. ${topLabel}${whyNow}${whyNotNext}${suppressedNote}${confidenceNote}`,
         nextStep: proposal ? `Proposal: ${proposal}` : top
-          ? `${top.repoName} has an open ${top.suppressionStatus?.reason} proposal — run \`abel-ferreira approve\` to complete or dismiss it first.`
+          ? `${top.repoName} has an open ${top.suppressionStatus?.reason} proposal — run \`abel-ferreira task <proposal-id> --complete\` or \`abel-ferreira task <proposal-id> --dismiss\` first.`
           : "Run `abel-ferreira scan` after configuring at least one repo root."
       };
     } catch (error) {
