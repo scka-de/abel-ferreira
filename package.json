@@ -1,6 +1,6 @@
 {
   "name": "abel-ferreira",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Portfolio intelligence for builders. Replace gut-feel decisions with a visible, reviewable decision loop.",
   "type": "module",
   "bin": {
