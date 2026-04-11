@@ -135,7 +135,32 @@ After `decide`, the output shows a proposal title and a proposal ID. The proposa
 abel-ferreira task my-repo:focus-todo --accept
 ```
 
-This records your decision in `state/approved/current.json`. Until a proposal is accepted (or dismissed/postponed), it will be surfaced again on the next `decide` run.
+This records your decision in `state/approved/current.json`.
+
+**What "accepted" means:** the proposal is now tracked as an open decision. It will no longer appear in the `decide` output — the engine considers it already handled until you mark it `--complete` or `--dismiss`. This prevents the same repo from being ranked every time you run `decide` while you are actively working on it.
+
+To see all open decisions at any time:
+
+```bash
+abel-ferreira status
+```
+
+```
+  Open decisions (1)
+
+  ✓ my-repo              accepted        focus-todo       since 2026-04-10
+
+  Pending proposals (2)
+
+  · other-repo           suggested       momentum-path
+  · another-repo         suggested       define-next-task
+```
+
+**Lifecycle:**
+- `--accept` → suppresses re-ranking until completed or dismissed
+- `--complete` → marks the work done; moves to "recently closed"
+- `--dismiss` → closes without completing
+- `--postpone <date>` → snoozes until the given date, then resurfaces automatically
 
 ---
 
@@ -271,6 +296,35 @@ suggested → accepted → completed
 ```
 
 Output: `state/approved/current.json`.
+
+---
+
+### `status`
+
+Show the current decision dashboard — open decisions, pending proposals, and recently closed.
+
+```
+abel-ferreira status
+```
+
+```
+  Open decisions (2)
+
+  ✓ saas-billing         accepted        momentum-path    since 2026-04-10
+  ⏸ ml-pipeline          postponed       define-next-task until 2026-09-01
+
+  Pending proposals (1)
+
+  · other-repo           suggested       focus-todo
+
+  Recently closed (1)
+
+  ✗ admin-dashboard      completed       define-next-task 2026-04-09
+```
+
+- **Open decisions** — proposals you have accepted or postponed. These are suppressed in `decide` output.
+- **Pending proposals** — proposals suggested by the last `decide` run that you have not yet acted on.
+- **Recently closed** — last 5 completed, dismissed, or outdated proposals.
 
 ---
 
