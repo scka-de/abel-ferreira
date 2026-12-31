@@ -42,7 +42,7 @@ jobs:
           mkdir -p 'sources::portfolio/alpha::experiment'
           git -C 'sources::portfolio/alpha::experiment' init
           git -C 'sources::portfolio/alpha::experiment' -c user.name='CI' -c user.email='ci@example.invalid' commit --allow-empty -m 'Fixture'
-          "$cli" init decision-repo --repos 'sources::portfolio'
+          "$cli" init decision-repo --repos '../sources::portfolio'
           cd decision-repo
           "$cli" scan
           bun -e 'const s=await Bun.file("state/observed/current.json").json(); if(s.repoCount!==1 || s.repos[0].name!=="alpha::experiment" || s.repos[0].root!=="alpha::experiment") throw Error("Unexpected scan result"); console.log("Installed CLI regression passed")'
