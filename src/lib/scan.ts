@@ -628,7 +628,7 @@ export async function collectObservedState(
   decisionRepoDir: string,
   config: DecisionRepoConfig
 ): Promise<ObservedStateSnapshot> {
-  const repoRoots = new Set<string>();
+  const repoRoots = new Map<string, { scanRoot: string; repoRoot: string }>();
 
   for (const configuredRoot of config.scan.roots) {
     const absoluteRoot = resolve(decisionRepoDir, configuredRoot);
@@ -638,15 +638,19 @@ export async function collectObservedState(
     }
 
     for (const repo of await listDirectories(absoluteRoot)) {
-      repoRoots.add(`${absoluteRoot}::${repo}`);
+      // Keep paths structured: "::" is valid in a directory name on Unix.
+      repoRoots.set(JSON.stringify([absoluteRoot, repo]), { scanRoot: absoluteRoot, repoRoot: repo });
     }
   }
 
   const repos = await Promise.all(
-    [...repoRoots].sort().map((entry) => {
-      const [scanRoot, repoRoot] = entry.split("::");
-      return inspectRepo(scanRoot, repoRoot);
-    })
+    [...repoRoots.values()]
+      .sort((a, b) => {
+        const left = `${a.scanRoot}::${a.repoRoot}`;
+        const right = `${b.scanRoot}::${b.repoRoot}`;
+        return left < right ? -1 : left > right ? 1 : 0;
+      })
+      .map(({ scanRoot, repoRoot }) => inspectRepo(scanRoot, repoRoot))
   );
 
   return {

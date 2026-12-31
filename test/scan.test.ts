@@ -108,6 +108,26 @@ describe("scan command", () => {
     expect(observedCurrent.repos[0].root).toBe("alpha");
   });
 
+  test.skipIf(process.platform === "win32")("preserves configured roots and repo names containing double colons", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
+    cleanupDirs.push(baseDir);
+    const decisionRepoDir = join(baseDir, "decision-repo");
+    const sourcesDir = join(baseDir, "sources::portfolio");
+    await mkdir(sourcesDir, { recursive: true });
+    await initCommand.run({ cwd: baseDir, args: ["decision-repo"] });
+    await createGitRepo(sourcesDir, "alpha::experiment", "# Alpha\n\nTODO: ship\n");
+    await createDecisionRepoConfig(decisionRepoDir, ["../sources::portfolio", "../sources::portfolio"]);
+
+    const result = await scanCommand.run({ cwd: decisionRepoDir, args: [] });
+    expect(result.ok).toBe(true);
+    const observed = JSON.parse(await readFile(join(decisionRepoDir, "state/observed/current.json"), "utf8"));
+    expect(observed.repoCount).toBe(1);
+    expect(observed.repos[0].name).toBe("alpha::experiment");
+    expect(observed.repos[0].root).toBe("alpha::experiment");
+    expect(observed.repos[0].todoCount).toBe(1);
+    expect(observed.repos[0].lastCommitAt).not.toBeNull();
+  });
+
   test("accepts an explicit decision repo path", async () => {
     const baseDir = await mkdtemp(join(tmpdir(), "abel-ferreira-scan-"));
     cleanupDirs.push(baseDir);
