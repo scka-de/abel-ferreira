@@ -1,0 +1,48 @@
+name: Verify npm release candidate
+on:
+  push:
+    branches: [release/v0.4.1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Confirm registry version and previous package
+        run: |
+          npm view abel-ferreira dist-tags version gitHead --json
+          test "$(npm view abel-ferreira version)" = "0.4.0"
+          git ls-remote --tags origin
+          old=$(mktemp -d)
+          npm pack abel-ferreira@0.4.0 --ignore-scripts --pack-destination "$old"
+          tar -tzf "$old/abel-ferreira-0.4.0.tgz"
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - name: Pack and verify installed CLI
+        run: |
+          tmp=$(mktemp -d)
+          bun pm pack --destination "$tmp"
+          tarball="$tmp/abel-ferreira-0.4.1.tgz"
+          test -f "$tarball"
+          tar -tzf "$tarball"
+          mkdir "$tmp/consumer"
+          cd "$tmp/consumer"
+          printf '{"private":true}\n' > package.json
+          bun add "$tarball"
+          test "$(bun -e 'console.log(require("./node_modules/abel-ferreira/package.json").version)')" = "0.4.1"
+          cli="$tmp/consumer/node_modules/.bin/abel-ferreira"
+          "$cli" --help
+          mkdir -p 'sources::portfolio/alpha::experiment'
+          git -C 'sources::portfolio/alpha::experiment' init
+          git -C 'sources::portfolio/alpha::experiment' -c user.name='CI' -c user.email='ci@example.invalid' commit --allow-empty -m 'Fixture'
+          "$cli" init decision-repo --repos 'sources::portfolio'
+          cd decision-repo
+          "$cli" scan
+          bun -e 'const s=await Bun.file("state/observed/current.json").json(); if(s.repoCount!==1 || s.repos[0].name!=="alpha::experiment" || s.repos[0].root!=="alpha::experiment") throw Error("Unexpected scan result"); console.log("Installed CLI regression passed")'
